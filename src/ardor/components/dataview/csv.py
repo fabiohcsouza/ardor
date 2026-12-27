@@ -125,6 +125,9 @@ def _checkbox(text: str) -> bool:
     return word in _TRUE
 
 
+_SCALARS = {"number": _number, "money": _number, "date": _day, "checkbox": _checkbox}  # one value per cell
+
+
 def _option(field: DataField, text: str) -> str:
     return next((o for o in field.options if o.casefold() == text.casefold()), text)
 
@@ -141,13 +144,9 @@ def _parse(field: DataField, text: str) -> Any:
     if field.type in ("text", "select", "multiselect", "relation"):
         text = _unguard(text)
     parts = [p.strip() for p in text.split(MULTI_SEP.strip()) if p.strip()]
+    if scalar := _SCALARS.get(field.type):
+        return field.clean(scalar(text.strip()))
     match field.type:
-        case "number" | "money":
-            return field.clean(_number(text.strip()))
-        case "date":
-            return field.clean(_day(text.strip()))
-        case "checkbox":
-            return field.clean(_checkbox(text.strip()))
         case "select":
             return field.clean(_option(field, text.strip()))
         case "multiselect":

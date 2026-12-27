@@ -9,6 +9,21 @@ import pytest
 from ardor import App, Button, Column, State, Text
 from ardor.testing import Tester
 
+PARK_S = 0.002  # only paces the wait
+gate = threading.Event()  # what the handlers below wait for: the test opens it
+
+
+async def parked() -> None:
+    while not gate.is_set():
+        await asyncio.sleep(PARK_S)
+
+
+def until_shows(t: Tester, text: str) -> None:
+    deadline = time.monotonic() + 5
+    while t.texts() != [text]:
+        assert time.monotonic() < deadline, t.texts()
+        time.sleep(PARK_S)
+
 
 class Deep(State):
     done: int = 0
@@ -20,7 +35,7 @@ class Job(State):
 
     async def run(self) -> None:
         self.steps = 1
-        await asyncio.sleep(0.15)
+        await parked()
         self.steps += 1
         self.deep.done = self.steps
 
@@ -45,9 +60,11 @@ def view(s: Root):
 
 def test_async_handler_in_substate_commits_each_await_and_keeps_other_events():
     t = Tester(App(Root(), view))
+    gate.clear()
     t.session.submit(t.session.apply_handler, Job.run).result()
-    time.sleep(0.05)  # the handler is parked at the await
+    until_shows(t, "1/0/0")  # the handler is parked at the await
     t.session.submit(t.session.apply_handler, Root.bump).result()
+    gate.set()
     t.settle()
     assert t.state.job.steps == 2
     assert t.state.job.deep.done == 2  # sub-sub-state too
@@ -71,7 +88,7 @@ class Task(State):
 
     async def save(self) -> None:
         self.saved = 1
-        await asyncio.sleep(0.15)
+        await parked()
         self.saved += 1
 
     def rename(self) -> None:
@@ -94,10 +111,11 @@ def board_view(s: Board):
 
 def run_on_item(change) -> Tester:
     t = Tester(App(Board(), board_view))
+    gate.clear()
     t.session.submit(t.session.apply_handler, t.state.tasks[1].save).result()
-    time.sleep(0.05)  # parked at the await, with the first step already written
-    assert t.texts() == ["a0 b1 c0"]
+    until_shows(t, "a0 b1 c0")  # parked at the await, with the first step already written
     change(t)
+    gate.set()
     t.settle()
     return t
 
@@ -211,9 +229,11 @@ def test_async_item_handler_stays_in_its_list_when_another_field_takes_the_item(
             self.selected = self.tasks[1]
 
     t = Tester(App(Picked(), board_view))
+    gate.clear()
     t.session.submit(t.session.apply_handler, t.state.tasks[1].save).result()
-    time.sleep(0.05)
+    until_shows(t, "a0 b1 c0")
     t.session.submit(t.session.apply_handler, Picked.pick).result()
+    gate.set()
     t.settle()
     assert t.texts() == ["a0 b2 c0"]
     t.close()

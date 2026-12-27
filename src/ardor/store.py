@@ -117,7 +117,8 @@ class Prefs:
         if len(text.encode()) > self.max_bytes:
             raise ValueError(f"{self._what} too big (maximum {self.max_bytes} bytes)")
 
-    def _load(self, path: Path) -> None:
+    def _read(self, path: Path) -> dict[str, Any] | None:
+        """The object in the file; None, with a warning, for a file that cannot be used."""
         try:
             if path.stat().st_size > self.max_bytes:
                 raise ValueError(f"bigger than {self.max_bytes} bytes")
@@ -125,9 +126,15 @@ class Prefs:
             if not isinstance(data, dict):
                 raise ValueError("not a JSON object")
         except FileNotFoundError:
-            return
+            return None
         except (OSError, ValueError, RecursionError) as err:  # ValueError covers bad JSON and bad UTF-8
             log.warning("ardor: ignoring the preferences file %s: %s", path, err)
+            return None
+        return data
+
+    def _load(self, path: Path) -> None:
+        data = self._read(path)
+        if data is None:
             return
         if data.get("theme") in THEMES:
             self.theme = data["theme"]

@@ -25,19 +25,16 @@ def count_tags(items: Iterable[Iterable[str]]) -> tuple[tuple[str, int], ...]:
     return tuple(sorted(count.items(), key=lambda pair: (-pair[1], pair[0])))
 
 
+def _pair(item: Any) -> tuple[str, int]:
+    ok = isinstance(item, (tuple, list)) and len(item) == 2
+    tag, n = item if ok else ("", -1)
+    if not (isinstance(tag, str) and 0 < len(tag) <= MAX_TAG) or isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError(f"TagList: each tag is (name, count) with a name up to {MAX_TAG} characters")
+    return tag, n
+
+
 def _check(tags: Iterable[Any]) -> list[tuple[str, int]]:
-    out = []
-    for item in tags:
-        ok = isinstance(item, (tuple, list)) and len(item) == 2
-        tag, n = item if ok else ("", -1)
-        if (
-            not (isinstance(tag, str) and 0 < len(tag) <= MAX_TAG)
-            or isinstance(n, bool)
-            or not isinstance(n, int)
-            or n < 0
-        ):
-            raise ValueError(f"TagList: each tag is (name, count) with a name up to {MAX_TAG} characters")
-        out.append((tag, n))
+    out = [_pair(item) for item in tags]
     if len(out) > MAX_TAGS or len({t for t, _ in out}) != len(out):
         raise ValueError(f"TagList: up to {MAX_TAGS} tags, each once")
     return out
@@ -50,6 +47,18 @@ def _toggled(tag: str, selected: tuple[str, ...]) -> Callable[[Any], tuple[str, 
         return (*(t for t in selected if t != tag), *((tag,) if data else ()))
 
     return clean
+
+
+def _nodes(rows: list[tuple[str, int]], chosen: tuple[str, ...], on_select: Handler | None) -> list[Badge | Toggle]:
+    """A toggle per tag, or a badge when nothing listens."""
+    if on_select is None:
+        return [Badge(f"{tag} {n}", tone="default" if tag in chosen else "secondary") for tag, n in rows]
+    return [
+        Toggle(tag in chosen, f"{tag} {n}", key=f"tag-{tag}").on(
+            "change", on_select, clean=_toggled(tag, chosen), echo=True
+        )
+        for tag, n in rows
+    ]
 
 
 class TagList(Row):
@@ -77,13 +86,5 @@ class TagList(Row):
         if unknown := next((t for t in chosen if t not in {r[0] for r in rows}), None):
             raise ValueError(f"TagList: selected {unknown!r} is not a listed tag")
         rows.sort(key=(lambda r: (-r[1], r[0])) if sort == "count" else (lambda r: r[0]))
-        if on_select is None:
-            nodes = [Badge(f"{tag} {n}", tone="default" if tag in chosen else "secondary") for tag, n in rows]
-        else:
-            nodes = [
-                Toggle(tag in chosen, f"{tag} {n}", key=f"tag-{tag}").on(
-                    "change", on_select, clean=_toggled(tag, chosen), echo=True
-                )
-                for tag, n in rows
-            ]
+        nodes = _nodes(rows, chosen, on_select)
         super().__init__(*nodes, gap=1, wrap=True, cls=f"ui-tag-list {props.pop('cls', '')}".strip(), **props)

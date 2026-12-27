@@ -216,22 +216,25 @@ def _previews(previews: Mapping[str, str] | None, linked: tuple[str, ...]) -> di
     return out or None
 
 
+def _source(key: str, part: Iterable[Block], held: set[str]) -> tuple[Block, ...]:
+    """The subtree of the source `key`, checked against the ids `held` by the document."""
+    blocks = clean_blocks(tuple(part))
+    if [b.id for b in blocks if not b.parent] != [key] or key in held or any(b.type == "synced" for b in blocks):
+        raise ValueError(f"BlockEditor sources: {key!r} is the id of a top block, not in the document, no synced")
+    if blocks[0].type == "view":
+        raise ValueError(f"BlockEditor sources: {key!r} is a view, which has no synced copy")
+    return blocks
+
+
 def _sources(sources: Mapping[str, Iterable[Block]] | None, items: tuple[Block, ...]) -> dict[str, tuple[Block, ...]]:
     """The source subtrees of other documents, by the id of their top block: the first level is that block (no
     `parent`) and everything else sits inside it. The id is not one of the document's, and no source holds a synced
     block."""
     held = {b.id for b in items}
-    out = {}
-    if len(sources or {}) > MAX_SOURCES:
+    given = sources or {}
+    if len(given) > MAX_SOURCES:
         raise ValueError(f"BlockEditor sources: at most {MAX_SOURCES}")
-    for key, part in (sources or {}).items():
-        blocks = clean_blocks(tuple(part))
-        if [b.id for b in blocks if not b.parent] != [key] or key in held or any(b.type == "synced" for b in blocks):
-            raise ValueError(f"BlockEditor sources: {key!r} is the id of a top block, not in the document, no synced")
-        if blocks[0].type == "view":
-            raise ValueError(f"BlockEditor sources: {key!r} is a view, which has no synced copy")
-        out[key] = blocks
-    return out
+    return {key: _source(key, part, held) for key, part in given.items()}
 
 
 def _abilities(
@@ -258,6 +261,15 @@ def _highlighted(items: tuple[Block, ...]) -> dict[str, list[str]]:
 
 def _sources_json(held: dict[str, tuple[Block, ...]]) -> dict[str, list[dict[str, Any]]] | None:
     return {k: [block_json(b) for b in v] for k, v in held.items()} or None
+
+
+def _host_props(props: dict[str, Any], on_create_link: Handler | None, gutter: float | str | None) -> dict[str, Any]:
+    """`props` with the gutter as CSS, after the check that `on_create_link` has its `key=`."""
+    if on_create_link and props.get("key") is None:
+        raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
+    if gutter is None:
+        return props
+    return props | {"css": {**props.get("css", {}), "--blocks-gutter": _css_length(gutter, "BlockEditor: gutter")}}
 
 
 class BlockEditor(Node):
@@ -374,10 +386,7 @@ class BlockEditor(Node):
             group_actions=(group_actions, on_group_action),
             text_actions=(text_actions, on_text_action),
         )
-        if on_create_link and props.get("key") is None:
-            raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
-        if gutter is not None:
-            props["css"] = {**props.get("css", {}), "--blocks-gutter": _css_length(gutter, "BlockEditor: gutter")}
+        props = _host_props(props, on_create_link, gutter)
         current, setter = bind(blocks, kind="BlockEditor")
         items = clean_blocks(current)
         held = _sources(sources, items)

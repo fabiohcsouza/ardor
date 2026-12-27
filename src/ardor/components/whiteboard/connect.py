@@ -34,14 +34,14 @@ def snap_connectors(shapes: tuple[Shape, ...]) -> tuple[Shape, ...]:
     this up to date while the user edits; use it on boards written in code so `x`, `y`, `w`, `h` agree.
     """
     by_id = {s.id: s for s in shapes if s.type not in UNANCHORED}
-    out = []
-    for s in shapes:
-        a, b = by_id.get(s.start), by_id.get(s.end)
-        if s.type not in LINEAR or not (a or b):
-            out.append(s)
-            continue
-        free_a, free_b = (s.x, s.y), (s.x + s.w, s.y + s.h)
-        pa = _anchor(a, _center(b) if b else free_b) if a else free_a
-        pb = _anchor(b, _center(a) if a else free_a) if b else free_b
-        out.append(replace(s, x=pa[0], y=pa[1], w=pb[0] - pa[0], h=pb[1] - pa[1]))
-    return tuple(out)
+    return tuple(_snap(s, by_id) for s in shapes)
+
+
+def _snap(s: Shape, by_id: dict[str, Shape]) -> Shape:
+    a, b = by_id.get(s.start), by_id.get(s.end)
+    if s.type not in LINEAR or not (a or b):
+        return s
+    free_a, free_b = (s.x, s.y), (s.x + s.w, s.y + s.h)
+    pa = _anchor(a, _center(b) if b else free_b) if a else free_a
+    pb = _anchor(b, _center(a) if a else free_a) if b else free_b
+    return replace(s, x=pa[0], y=pa[1], w=pb[0] - pa[0], h=pb[1] - pa[1])

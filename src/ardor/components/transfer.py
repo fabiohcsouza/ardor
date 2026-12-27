@@ -65,6 +65,11 @@ def _rows(files: Iterable[Any]) -> list[dict[str, Any]]:
     return rows  # no cap here: the list comes from state, and raising during drawing would freeze the screen
 
 
+def _hint(types: tuple[str, ...], max_size: int | None) -> str:
+    """What the drop area says it takes: the types, then the size limit."""
+    return ", ".join([*types, *([t("upload.up_to", size=_size_text(max_size))] if max_size else [])])
+
+
 class FileUpload(Node):
     """File drop area (dashed, with icon, text and a "Choose" button) and the list of chosen ones.
 
@@ -106,7 +111,7 @@ class FileUpload(Node):
         if max_size is not None and (isinstance(max_size, bool) or max_size <= 0):
             raise ValueError("FileUpload: max_size is a number of bytes greater than zero")
         rows = _rows(files)
-        hint = description or ", ".join([*types, *([t("upload.up_to", size=_size_text(max_size))] if max_size else [])])
+        hint = description or _hint(types, max_size)
         super().__init__(
             files=rows or None,
             title=pick(title, "transfer.drop_title"),

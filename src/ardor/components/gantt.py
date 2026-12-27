@@ -139,6 +139,11 @@ def _first_day(first_day: int | None) -> int:
     return first_day
 
 
+def _shown_day(today: bool | date) -> date | None:
+    """The day of the "today" line; None draws none."""
+    return date.today() if today is True else today or None
+
+
 class Gantt(Node):
     """Bars over a time axis: a title column on the left (collapsible groups), the axis and one bar per task.
 
@@ -174,7 +179,7 @@ class Gantt(Node):
             raise ValueError(f"Gantt: scale must be one of {', '.join(SCALES)}")
         items = tuple(tasks)
         _check_tasks(items)
-        shown = date.today() if today is True else today or None
+        shown = _shown_day(today)
         first, last = _chart_range(items, start, end, shown or date.today())
         super().__init__(
             tasks=[_task_json(t) for t in items],

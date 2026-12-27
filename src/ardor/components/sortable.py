@@ -16,6 +16,14 @@ type Handler = Callable[..., Any]
 type Key = str | int
 
 
+def _take(lists: Mapping[Any, Iterable[Any]], key: Key) -> dict[Any, tuple[Any, ...]]:
+    """`lists` as tuples, without the item `key`, which must be in one of them."""
+    before = {name: tuple(keys) for name, keys in lists.items()}
+    if not any(key in keys for keys in before.values()):
+        raise ValueError(f"SortMove: no item {key!r}")
+    return {name: tuple(k for k in keys if k != key) for name, keys in before.items()}
+
+
 class SortMove(NamedTuple):
     """What `Sortable(on_move=...)` receives: item `key` goes `before` or `after` the item `target`, or `into` the
     container `target`, which is empty. `key, target, place = move` also works."""
@@ -26,10 +34,7 @@ class SortMove(NamedTuple):
 
     def apply(self, lists: Mapping[Any, Iterable[Any]]) -> dict[Any, tuple[Any, ...]]:
         """`lists` (the item keys of each container, in order) with the move done."""
-        before = {name: tuple(keys) for name, keys in lists.items()}
-        if not any(self.key in keys for keys in before.values()):
-            raise ValueError(f"SortMove: no item {self.key!r}")
-        out = {name: tuple(k for k in keys if k != self.key) for name, keys in before.items()}
+        out = _take(lists, self.key)
         if self.place == "into" and self.target in out:
             out[self.target] += (self.key,)
             return out

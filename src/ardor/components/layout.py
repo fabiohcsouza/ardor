@@ -254,6 +254,14 @@ class SidebarFooter(Node):
         super().__init__(*children, **props)
 
 
+def _badge_text(badge: int | str | None) -> str | None:
+    """The badge as shown; `0`, `None` and `""` hide it."""
+    valid = badge is None or isinstance(badge, str) or (isinstance(badge, int) and badge >= 0)
+    if isinstance(badge, bool) or not valid:
+        raise ValueError(f"NavItem: badge must be an int >= 0, a text or None, got {badge!r}")
+    return str(badge or "") or None
+
+
 class NavItem(Node):
     """Sidebar item. `active` marks the current page; `value=` goes to `on_click`.
 
@@ -276,9 +284,7 @@ class NavItem(Node):
         badge: int | str | None = None,
         **props: Any,
     ) -> None:
-        valid = badge is None or isinstance(badge, str) or (isinstance(badge, int) and badge >= 0)
-        if isinstance(badge, bool) or not valid:
-            raise ValueError(f"NavItem: badge must be an int >= 0, a text or None, got {badge!r}")
+        shown = _badge_text(badge)
         if to is not None:
             on_click, value = go, to
         active = is_current(to) if active is None else active
@@ -286,7 +292,7 @@ class NavItem(Node):
             text=text,
             icon=icon_svg(icon) if icon else None,
             active=bool(active),
-            badge=str(badge or "") or None,
+            badge=shown,
             **props,
         )
         self.on("click", on_click, value)
@@ -386,6 +392,10 @@ def _tab_entry(tab: Any) -> list[Any]:
     return [str(tab_id), str(label), *([extra] if extra else [])]
 
 
+def _enabled_ids(entries: list[list[Any]]) -> list[str]:
+    return [entry[0] for entry in entries if len(entry) == 2 or not entry[2].get("disabled")]
+
+
 class Tabs(Node):
     """Accessible tabs (arrows, Home/End; disabled ones are skipped). `value=` is the active id; the children are the
     body of the active tab.
@@ -412,7 +422,7 @@ class Tabs(Node):
             raise ValueError("Tabs: variant must be 'default' or 'line'")
         current, setter = bind(value, kind="Tabs")
         entries = [_tab_entry(tab) for tab in tabs]
-        enabled = [entry[0] for entry in entries if len(entry) == 2 or not entry[2].get("disabled")]
+        enabled = _enabled_ids(entries)
         super().__init__(
             *children,
             value=str(current),

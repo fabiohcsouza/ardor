@@ -36,14 +36,17 @@ class CalendarEvent:
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
             raise ValueError("an event needs an `id` (non-empty text)")
+        self._check_dates()
+        if self.color is not None and self.color not in TONES:
+            raise ValueError(f"event {self.id!r}: color must be one of {TONES}")
+
+    def _check_dates(self) -> None:
         if not isinstance(self.start, date) or (self.end is not None and not isinstance(self.end, date)):
             raise ValueError(f"event {self.id!r}: `start` and `end` are dates or datetimes")
         if self.end is not None and (isinstance(self.end, datetime) != isinstance(self.start, datetime)):
             raise ValueError(f"event {self.id!r}: `start` and `end` must be both dates or both datetimes")
         if self.end is not None and self.end < self.start:
             raise ValueError(f"event {self.id!r} ends before it starts")
-        if self.color is not None and self.color not in TONES:
-            raise ValueError(f"event {self.id!r}: color must be one of {TONES}")
 
     def to_json(self) -> dict[str, Any]:
         def text(when: When) -> str:

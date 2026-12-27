@@ -76,10 +76,17 @@ def _day(raw: Any) -> date | None:
         raise ValueError(BAD_DATE) from None
 
 
+def _items(raw: Any) -> list[Any]:
+    """What was sent, as a list: nothing, one value or several."""
+    if raw in (None, ""):
+        return []
+    return list(raw) if isinstance(raw, (list, tuple)) else [raw]
+
+
 def _choices(field: DataField, raw: Any) -> Any:
     """The keys a select, multiselect or relation sent (they come back as the options' own values)."""
     known = {str(k): k for k, _ in field.choices()}
-    items = [] if raw in (None, "") else list(raw) if isinstance(raw, (list, tuple)) else [raw]
+    items = _items(raw)
     if len(items) > MAX_CHOICES or not all(isinstance(i, (str, int)) and str(i) in known for i in items):
         raise ValueError(BAD_CHOICE)
     keys = [known[str(i)] for i in items]

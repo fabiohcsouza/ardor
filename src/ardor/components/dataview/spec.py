@@ -116,9 +116,24 @@ class ViewSpec:
 
     def check(self, by_name: dict[str, DataField]) -> None:
         """`ValueError` if the view needs a field the data does not have or that does not fit."""
-        names = (self.start, self.end, self.x, self.series, self.y if self.y != COUNT else "")
+        self._check_names(by_name)
+        if self.group_by and not groupable(by_name[self.group_by]):
+            raise ValueError(
+                f"view {self.kind!r}: cannot group by {self.group_by!r} (use a select or a single relation)"
+            )
+        if self.kind == "board" and not self.group_by:
+            raise ValueError("a board view needs group_by=")
+        if self.kind == "calendar" and (not self.date or by_name[self.date].type != "date"):
+            raise ValueError("a calendar view needs date= with a date field")
+        self._check_kind(by_name)
+
+    def _check_names(self, by_name: dict[str, DataField]) -> None:
         for name in (
-            *names,
+            self.start,
+            self.end,
+            self.x,
+            self.series,
+            self.y if self.y != COUNT else "",
             self.group_by,
             self.cover,
             self.date,
@@ -129,15 +144,6 @@ class ViewSpec:
         ):
             if name and name not in by_name:
                 raise ValueError(f"view {self.kind!r} uses an unknown field {name!r}")
-        if self.group_by and not groupable(by_name[self.group_by]):
-            raise ValueError(
-                f"view {self.kind!r}: cannot group by {self.group_by!r} (use a select or a single relation)"
-            )
-        if self.kind == "board" and not self.group_by:
-            raise ValueError("a board view needs group_by=")
-        if self.kind == "calendar" and (not self.date or by_name[self.date].type != "date"):
-            raise ValueError("a calendar view needs date= with a date field")
-        self._check_kind(by_name)
 
     def _check_kind(self, by_name: dict[str, DataField]) -> None:
         if self.kind == "timeline":

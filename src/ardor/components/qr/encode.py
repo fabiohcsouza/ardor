@@ -33,25 +33,35 @@ def _put(bits: list[int], value: int, count: int) -> None:
     bits.extend((value >> i) & 1 for i in range(count - 1, -1, -1))
 
 
+def _numeric_bits(text: str) -> list[int]:
+    bits: list[int] = []
+    for i in range(0, len(text), 3):
+        chunk = text[i : i + 3]
+        _put(bits, int(chunk), len(chunk) * 3 + 1)
+    return bits
+
+
+def _alphanumeric_bits(text: str) -> list[int]:
+    bits: list[int] = []
+    values = [ALNUM_CHARS.index(c) for c in text]
+    for i in range(0, len(values) - 1, 2):
+        _put(bits, values[i] * 45 + values[i + 1], 11)
+    if len(values) % 2:
+        _put(bits, values[-1], 6)
+    return bits
+
+
 def _payload(text: str) -> tuple[int, int, list[int]]:
     """Mode, character count and data bits of the text, in the densest single mode it fits."""
-    bits: list[int] = []
     if text and set(text) <= set("0123456789"):
-        for i in range(0, len(text), 3):
-            chunk = text[i : i + 3]
-            _put(bits, int(chunk), len(chunk) * 3 + 1)
-        return NUMERIC, len(text), bits
+        return NUMERIC, len(text), _numeric_bits(text)
     if text and set(text) <= set(ALNUM_CHARS):
-        values = [ALNUM_CHARS.index(c) for c in text]
-        for i in range(0, len(values) - 1, 2):
-            _put(bits, values[i] * 45 + values[i + 1], 11)
-        if len(values) % 2:
-            _put(bits, values[-1], 6)
-        return ALNUMERIC, len(text), bits
+        return ALNUMERIC, len(text), _alphanumeric_bits(text)
     try:
         data = text.encode("utf-8")
     except UnicodeEncodeError:
         raise ValueError("QR code: the text is not valid Unicode (lone surrogate)") from None
+    bits: list[int] = []
     for byte in data:
         _put(bits, byte, 8)
     return BYTE, len(data), bits
@@ -285,19 +295,25 @@ def _runs(line: str) -> list[int]:
     return [0, *runs] if line[0] == "1" else runs
 
 
+def _is_finder(runs: list[int], i: int) -> bool:
+    """Is run `i` the centre of a finder-like band with its 4 light modules before or after it?"""
+    count = len(runs)
+    if not (i & 1 and 3 <= i < count - 2 and runs[i] % 3 == 0):
+        return False
+    unit = runs[i] // 3
+    return all(runs[i + k] == unit for k in (-2, -1, 1, 2)) and (
+        i == 3 or runs[i - 3] >= 4 * unit or i + 4 >= count or runs[i + 3] >= 4 * unit
+    )
+
+
 def _line_penalty(runs: list[int]) -> int:
     """Rule 1 (runs of 5 or more) and rule 3 (a 1:1:3:1:1 dark-light-dark-dark-dark-light-dark band with 4 light
     modules, at its scale, before or after it; the symbol edge counts as light)."""
-    score, count = 0, len(runs)
+    score = 0
     for i, run in enumerate(runs):
         if run >= RUN_MIN:
             score += PENALTY_RUN + run - RUN_MIN
-        if not (i & 1 and 3 <= i < count - 2 and run % 3 == 0):
-            continue
-        unit = run // 3
-        if all(runs[i + k] == unit for k in (-2, -1, 1, 2)) and (
-            i == 3 or runs[i - 3] >= 4 * unit or i + 4 >= count or runs[i + 3] >= 4 * unit
-        ):
+        if _is_finder(runs, i):
             score += PENALTY_FINDER
     return score
 

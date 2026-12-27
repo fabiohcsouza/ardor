@@ -206,6 +206,15 @@ def _compile(node: DataFilter | FilterGroup, by_name: dict[str, DataField], cloc
     return lambda values: any(part(values) for part in parts)
 
 
+def _search(
+    records: Sequence[Record], by_name: dict[str, DataField], needle: str, texts: Sequence[tuple[str, ...]] | None
+) -> list[Record]:
+    """The records with `needle` in the folded text of one of their values."""
+    if texts is None:
+        texts = [tuple(by_name[n].show(v).casefold() for n, v in r.values.items()) for r in records]
+    return [r for r, text in zip(records, texts, strict=True) if any(needle in s for s in text)]
+
+
 def shown(
     records: Sequence[Record],
     by_name: dict[str, DataField],
@@ -220,14 +229,7 @@ def shown(
     of each record's values, when the caller kept it from an earlier search over the same records."""
     needle = query.search.casefold()
     test = _compile(query.root, by_name, Clock.of(today, week_start))
-    found = records
-    if needle:
-        texts = (
-            texts
-            if texts is not None
-            else [tuple(by_name[n].show(v).casefold() for n, v in r.values.items()) for r in records]
-        )
-        found = [r for r, text in zip(records, texts, strict=True) if any(needle in s for s in text)]
+    found = _search(records, by_name, needle, texts) if needle else records
     return sort_records(found if test is None else [r for r in found if test(r.values)], query.sort)
 
 

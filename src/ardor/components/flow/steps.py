@@ -85,11 +85,16 @@ def _walk(steps: Iterable[FlowStep], depth: int = 0) -> dict[str, FlowStep]:
     return out
 
 
-def _clean_step(raw: Any, known: dict[str, FlowStep], shapes: frozenset[Shape], depth: int) -> FlowStep:
+def _check_raw(raw: Any) -> None:
+    """A step as the page sends it: these fields and no others, the texts as texts."""
     if not isinstance(raw, dict) or raw.keys() != {"id", "title", "kind", "icon_name", *BRANCHES}:
         raise ValueError("invalid step")
     if not all(isinstance(raw[name], str) for name in ("id", "title", "kind", "icon_name")):
         raise ValueError("invalid step")
+
+
+def _clean_step(raw: Any, known: dict[str, FlowStep], shapes: frozenset[Shape], depth: int) -> FlowStep:
+    _check_raw(raw)
     branches = {n: None if raw[n] is None else _clean_steps(raw[n], known, shapes, depth + 1) for n in BRANCHES}
     shape = (raw["kind"], raw["icon_name"], *(branches[n] is not None for n in BRANCHES))
     old = known.get(raw["id"])

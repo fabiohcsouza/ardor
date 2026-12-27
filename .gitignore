@@ -6,3 +6,8 @@ node_modules/
 .ruff_cache/
 dist/
 referencias/
+# the documentation site: the pages tools/site writes, the built site, its cache and the numbers of its header
+/.docs/
+/site/
+/.cache/
+/overrides/partials/folio/facts.html

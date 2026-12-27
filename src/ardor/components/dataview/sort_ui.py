@@ -24,6 +24,12 @@ def sortable(by_name: dict[str, DataField]) -> list[str]:
     return [n for n, f in by_name.items() if f.type != "relation" or not f.many]
 
 
+def _direction_button(direction: str, key: str) -> Button:
+    """Shows the direction of a sort key."""
+    icon, hint = ("arrow-up", "dataview.ascending") if direction == ASC else ("arrow-down", "dataview.descending")
+    return Button("", icon=icon, variant="outline", tooltip=t(hint), key=f"{key}-dir")
+
+
 def _row(q: DataQuery, at: int, names: list[str], by_name: dict[str, DataField], write: Handler) -> Node:
     keys = list(q.sort)
     name, direction = keys[at]
@@ -45,13 +51,7 @@ def _row(q: DataQuery, at: int, names: list[str], by_name: dict[str, DataField],
 
     options = [(n, by_name[n].title) for n in names if n == name or n not in used]
     which = Select(name, options, width="10rem", key=f"{key}-field").on("change", write, clean=pick, echo=True)
-    flip = Button(
-        "",
-        icon="arrow-up" if direction == ASC else "arrow-down",
-        variant="outline",
-        tooltip=t("dataview.ascending") if direction == ASC else t("dataview.descending"),
-        key=f"{key}-dir",
-    )
+    flip = _direction_button(direction, key)
     flip.on("click", write, value=put([*keys[:at], (name, DESC if direction == ASC else ASC), *keys[at + 1 :]]))
     up = Button(
         "", icon="chevron-up", variant="ghost", disabled=at == 0 or None, tooltip=t("dataview.move_up"), key=f"{key}-up"
@@ -77,15 +77,11 @@ def sort_popover(q: DataQuery, by_name: dict[str, DataField], write: Handler) ->
     names = sortable(by_name)
     rows = [_row(q, i, names, by_name, write) for i in range(len(q.sort))]
     free = next((n for n in names if n not in {k for k, _ in q.sort}), None)
+    addable = free is not None and len(q.sort) < MAX_SORTS
     add = Button(
-        t("dataview.sort"),
-        icon="plus",
-        variant="ghost",
-        size="sm",
-        disabled=free is None or len(q.sort) >= MAX_SORTS or None,
-        key="dv-sort-add",
+        t("dataview.sort"), icon="plus", variant="ghost", size="sm", disabled=not addable or None, key="dv-sort-add"
     )
-    if free is not None and len(q.sort) < MAX_SORTS:
+    if addable:
         add.on("click", write, value=q.replace(sort=(*q.sort, (free, ASC))))
     clear = Button(t("common.clear"), variant="ghost", size="sm", disabled=not q.sort or None, key="dv-sort-clear")
     clear.on("click", write, value=q.replace(sort=()))

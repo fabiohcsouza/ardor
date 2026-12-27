@@ -106,12 +106,17 @@ def _ordered(field: DataField, keys: Iterable[Any], bucket: str) -> list[Any]:
         except TypeError:  # a formula that gives numbers for some rows and text for others
             present.sort(key=str)
     if field.type == "date" and present:
-        full, day = [], present[0]
-        while day <= present[-1] and len(full) < MAX_CELLS:
-            full.append(day)
-            day = bucket_next(day, bucket)
-        present = full if day > present[-1] else present  # too long to fill the gaps: keep the days that have rows
+        present = _fill_gaps(present, bucket)
     return [*present, *blank]
+
+
+def _fill_gaps(present: list[Any], bucket: str) -> list[Any]:
+    """Every bucket from the first to the last of the sorted `present`."""
+    full, day = [], present[0]
+    while day <= present[-1] and len(full) < MAX_CELLS:
+        full.append(day)
+        day = bucket_next(day, bucket)
+    return full if day > present[-1] else present  # too long to fill the gaps: keep the days that have rows
 
 
 def _number(value: Any) -> float | None:
@@ -183,10 +188,15 @@ def aggregate_records(
     ss = _ordered(sf, (k for k, _ in groups), bucket) if sf else [None]
     values = tuple(tuple(_cell(groups.get((s, k), []), y, agg) for k in xs) for s in ss)
     return Aggregation(
-        tuple(Category(k, label_of(xf, k, bucket)) for k in xs),
-        tuple(Category(k, label_of(sf, k, bucket) if sf else "") for k in ss),
+        _categories(xf, xs, bucket),
+        _categories(sf, ss, bucket),
         values,
     )
+
+
+def _categories(field: DataField | None, keys: list[Any], bucket: str) -> tuple[Category, ...]:
+    """The keys with their texts; no field (no series) gives an empty one."""
+    return tuple(Category(k, label_of(field, k, bucket) if field else "") for k in keys)
 
 
 def _cell(ys: list[Any], y: str, agg: str) -> float:

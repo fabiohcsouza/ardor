@@ -3,6 +3,7 @@ pie chart. Clicking a mark adds a filter for its x value (and series) to the que
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from ...l10n import format_date, t
@@ -13,7 +14,7 @@ from ..layout import Column, Row
 from ..overlay import Popover
 from ..pickers import Select
 from .aggregate import Aggregation, Category, aggregate_records, bucket_end, label_of
-from .conditions import check_condition
+from .conditions import check_condition, incomplete
 from .dates import first_weekday
 from .fields import DataField
 from .query import DataFilter, DataQuery
@@ -79,6 +80,11 @@ def picked_query(q: DataQuery, ctx: Ctx, agg: Aggregation, pick: Any) -> DataQue
 # ---------------------------------------------------------------- the filter chips
 
 
+def _span(low: Any, high: Any, show: Callable[[Any], str]) -> str:
+    """`low – high`; an open end is an ellipsis."""
+    return " – ".join("…" if bound is None else show(bound) for bound in (low, high))
+
+
 def _describe(field: DataField, flt: DataFilter, bucket: str) -> str:
     match flt.op:
         case "empty":
@@ -89,9 +95,11 @@ def _describe(field: DataField, flt: DataFilter, bucket: str) -> str:
             return field.show(flt.op == "checked")
         case "range":
             low, high = flt.value
-            if bucket_end(low, bucket) == high:
+            if field.type != "date":
+                return _span(low, high, field.show)
+            if low and bucket_end(low, bucket) == high:
                 return label_of(field, low, bucket)
-            return f"{format_date(low)} – {format_date(high)}"
+            return _span(low, high, format_date)
         case _:
             return field.show(flt.value)
 
@@ -102,6 +110,8 @@ def _chips(ctx: Ctx) -> list[Node]:
     for name in dict.fromkeys(n for n in (spec.x, spec.series) if n):
         flt = q.filter_for(name)
         if flt is None or flt.op not in ("empty", "any_of", "checked", "unchecked", "range", "eq", "contains"):
+            continue
+        if incomplete(flt.op, flt.value):
             continue
         field = ctx.fields[name]
         chip = Button(
@@ -131,11 +141,16 @@ def _setting(spec: ViewSpec, ctx: Ctx, name: str, label: str, options: list[tupl
     return pick.on("change", ctx.on_views, clean=change, echo=True)
 
 
+def _dated(spec: ViewSpec, by_name: dict[str, DataField]) -> bool:
+    """Whether a date is being grouped, so the bucket applies."""
+    return bool(spec.bucket) and "date" in (by_name[spec.x].type, by_name[spec.series].type if spec.series else "")
+
+
 def settings_popover(ctx: Ctx) -> Node:
     spec, by_name = ctx.spec, ctx.fields
     shown = [(n, f.title) for n, f in by_name.items() if not f.hidden]
     numbers = [(COUNT, t("dataview.count_rows")), *((n, f.title) for n, f in by_name.items() if f.type in NUMERIC)]
-    dated = spec.bucket and "date" in (by_name[spec.x].type, by_name[spec.series].type if spec.series else "")
+    dated = _dated(spec, by_name)
     controls = [
         _setting(spec, ctx, "chart", t("dataview.chart_type"), [(c, t(CHART_LABELS[c])) for c in CHARTS]),
         _setting(spec, ctx, "x", t("dataview.x_axis"), shown),

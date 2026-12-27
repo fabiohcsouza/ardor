@@ -159,15 +159,21 @@ def link_error(nodes: dict[str, FlowNode], edges: Iterable[FlowEdge], new: FlowE
         if (e.source, e.source_port, e.target, e.target_port) == key:
             return "that link already exists"
         follow.setdefault(e.source, []).append(e.target)
-    seen, todo = set(), [new.target]
-    while todo:  # does the target already reach the source? then it would close a cycle
+    if _reaches(follow, new.target, new.source):  # then it would close a cycle
+        return "that link would close a cycle"
+    return None
+
+
+def _reaches(follow: dict[str, list[str]], start: str, goal: str) -> bool:
+    seen, todo = set(), [start]
+    while todo:
         here = todo.pop()
-        if here == new.source:
-            return "that link would close a cycle"
+        if here == goal:
+            return True
         if here not in seen:
             seen.add(here)
             todo.extend(follow.get(here, ()))
-    return None
+    return False
 
 
 def _check_flow(nodes: Sequence[FlowNode], edges: Sequence[FlowEdge]) -> dict[str, FlowNode]:
@@ -252,6 +258,13 @@ def _palette_item(item: Any) -> dict[str, Any]:
     return {k: v for k, v in node.to_json().items() if k not in ("id", "x", "y", "status")}
 
 
+def _palette_models(palette: Sequence[Any]) -> list[dict[str, Any]]:
+    models = [_palette_item(item) for item in palette]
+    if len(models) > MAX_PALETTE:
+        raise ValueError(f"the palette takes at most {MAX_PALETTE} templates")
+    return models
+
+
 def _clean_change(data: Any, known: dict[str, FlowNode], old: dict[str, FlowEdge]) -> FlowChange:
     if not isinstance(data, dict) or data.keys() != {"nodes", "edges"}:
         raise ValueError("invalid flow change")
@@ -315,9 +328,7 @@ class FlowEditor(Node):
         items, links = tuple(nodes), tuple(edges)
         known = _check_flow(items, links)
         old = {e.id: e for e in links}
-        models = [_palette_item(item) for item in palette]
-        if len(models) > MAX_PALETTE:
-            raise ValueError(f"the palette takes at most {MAX_PALETTE} templates")
+        models = _palette_models(palette)
         icons = {name: icon_svg(name) for name in ("play", "plus", "minus", "maximize", "loader-circle")}
         super().__init__(
             nodes=[n.to_json() for n in items],

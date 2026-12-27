@@ -237,6 +237,12 @@ class Item(Node):
 # ---------------------------------------------------------------- Resizable
 
 
+def _above_minimum(sizes: list[float], minimum: float | list[float]) -> bool:
+    """Every size at or above its minimum: one for all panels, or one per panel."""
+    floor = minimum if isinstance(minimum, list) else [minimum] * len(sizes)
+    return len(floor) == len(sizes) and all(not s < m for s, m in zip(sizes, floor, strict=True))
+
+
 class Resizable(Node):
     """Panels with draggable dividers (arrows move the focused divider; Shift moves more; Home/End go to the limits).
 
@@ -286,8 +292,7 @@ class Resizable(Node):
                 raise ValueError(f"Resizable: {len(sizes)} sizes for {count} panels")
             if abs(sum(sizes) - 100) > 0.5:
                 raise ValueError(f"Resizable: sizes must sum to 100, got {sum(sizes):g}")
-            floor = minimum if isinstance(minimum, list) else [minimum] * len(sizes)
-            if len(floor) != len(sizes) or any(s < m for s, m in zip(sizes, floor, strict=True)):
+            if not _above_minimum(sizes, minimum):
                 raise ValueError("Resizable: each size must be >= minimum (and minimum must have one per panel)")
 
     def __exit__(self, *exc: object) -> None:

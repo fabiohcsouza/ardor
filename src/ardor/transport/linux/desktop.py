@@ -10,34 +10,25 @@ transport records them) and builds the tray objects without showing them.
 from __future__ import annotations
 
 import html
-import re
-import shutil
 import tempfile
 from collections.abc import Callable
-from functools import cache
 from pathlib import Path
 from typing import Any
 
-from qtpy.QtCore import SLOT, QByteArray, QObject, QProcess, Qt, QTimer, Slot
-from qtpy.QtDBus import QDBusConnection, QDBusInterface
+from qtpy.QtCore import QByteArray, QObject, Qt, QTimer
 from qtpy.QtGui import QAction, QIcon, QPainter, QPalette, QPixmap
 from qtpy.QtSvg import QSvgRenderer
 from qtpy.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .. import desktop
-from ..components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
-from ..desktop import log
-from ..icons import icon_svg
-from ..session import Session
+from ... import desktop
+from ...components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
+from ...desktop import log
+from ...icons import icon_svg
+from ...session import Session
+from . import dbus
 
-SERVICE = "org.freedesktop.Notifications"
-PATH = "/org/freedesktop/Notifications"
 DEFAULT_ACTION = "default"  # the action servers run when the notification itself is clicked
-DBUS_TIMEOUT_MS = 1500  # a stuck notification daemon must not freeze the window
-GDBUS_TIMEOUT_S = 1  # `gdbus call --timeout`; the process gets one more second to start and exit
-SERVER_TIMEOUT = -1  # the server decides how long it stays
-NO_TIMEOUT = 0  # it stays until answered
-URGENT = "{'urgency': <byte 2>}"  # servers keep only a critical one on screen
+SIGNAL_POLL_MS = 100  # how often the service's signals are read while a notification waits for an answer
 type Clicks = dict[str, Callable[[], None]]  # what each action of a notification runs, by its id on D-Bus
 ICON_PX = 64
 BALLOON_MS = 5000
@@ -78,29 +69,30 @@ def icon_path(icon: str | None) -> str:
     return str(path)
 
 
-def slot(signature: str) -> Any:
-    """`SLOT("name(args)")` as `QDBusConnection.connect` wants it (it takes the str; PySide's stub says bytes)."""
-    return SLOT(signature)
-
-
-class Receiver(QObject):
-    """Gets the service's `ActionInvoked` and `NotificationClosed` signals (slots need a QObject)."""
+class Receiver:
+    """What the service's `ActionInvoked` and `NotificationClosed` signals act on."""
 
     def __init__(self) -> None:
-        super().__init__()
         self.clicks: dict[int, Clicks] = {}
         self.staying: set[int] = set()  # the ones with `stay=True` still on screen
 
-    @Slot("uint", str)
+    def signal(self, nid: int, action: str | None) -> None:
+        if action is None:
+            self.closed(nid)
+        else:
+            self.action_invoked(nid, action)
+
     def action_invoked(self, nid: int, action: str) -> None:
         click = self.clicks.get(nid, {}).get(action)
         if click is not None:
             click()
 
-    @Slot("uint", "uint")
-    def closed(self, nid: int, reason: int) -> None:
+    def closed(self, nid: int) -> None:
         self.clicks.pop(nid, None)
         self.staying.discard(nid)
+
+    def waiting(self) -> bool:
+        return bool(self.staying) or any(self.clicks.values())
 
 
 class QtDesktop:
@@ -112,14 +104,14 @@ class QtDesktop:
         self.tray: QSystemTrayIcon | None = None
         self.menu: QMenu | None = None
         self.receiver = Receiver()
-        self.receiver.moveToThread(anchor.thread())  # made in the worker, whose thread has no loop to deliver signals
+        self.bus: dbus.Bus | None = None  # made on the GUI thread, by the first notification
         self.ids: dict[str, int] = {}  # notification key → the service's id, to replace it
         self.dbus_sent = 0  # notifications sent to the service (a headless run must keep it at zero)
         self.balloon_click: Callable[[], None] | None = None
-        self.listening = False
+        self.poll: QTimer | None = None  # reads the signals, on the GUI thread
 
     def run(self, fn: Callable[[], None]) -> None:
-        """Run `fn` on the GUI thread (Qt widgets and D-Bus objects belong to it)."""
+        """Run `fn` on the GUI thread (Qt widgets and the bus belong to it)."""
         QTimer.singleShot(0, self.anchor, fn)
 
     # ------------------------------------------------------------ notifications
@@ -144,23 +136,30 @@ class QtDesktop:
 
         self.run(close)
 
-    def _take_away(self, nid: int) -> None:
-        self.receiver.closed(nid, 0)
-        if program := shutil.which("gdbus"):
-            gdbus_call(program, "CloseNotification", [str(nid)])
+    def _take_away(self, nid: int) -> bool:
+        """Whether the service answered."""
+        self.receiver.closed(nid)
+        return self.bus is not None and self.bus.close(nid)
 
     def _quitting(self) -> None:
         """A notification that stays would outlive the app, with buttons that answer nothing."""
-        for nid in tuple(self.receiver.staying):
-            self._take_away(nid)
+        all(self._take_away(nid) for nid in tuple(self.receiver.staying))  # a stuck service is waited for once
 
-    def _listen(self, bus: QDBusConnection) -> None:
-        if not self.listening:
-            self.listening = True
-            bus.connect(SERVICE, PATH, SERVICE, "ActionInvoked", self.receiver, slot("action_invoked(uint,QString)"))
-            bus.connect(SERVICE, PATH, SERVICE, "NotificationClosed", self.receiver, slot("closed(uint,uint)"))
+    def _listen(self) -> None:
+        """Read the service's signals while a notification waits for an answer."""
+        if self.poll is None:
+            self.poll = QTimer()
+            self.poll.setInterval(SIGNAL_POLL_MS)
+            self.poll.timeout.connect(self._poll)
             if app := QApplication.instance():
                 app.aboutToQuit.connect(self._quitting)
+        self.poll.start()
+
+    def _poll(self) -> None:
+        if self.bus is not None:
+            self.bus.dispatch()
+        if self.poll is not None and not self.receiver.waiting():
+            self.poll.stop()
 
     def _dbus(self, session: Session, note: desktop.Notice, clicks: Clicks) -> bool:
         """Send `note` to the notification service. Any failure is logged once and answers False (the next route)."""
@@ -177,28 +176,23 @@ class QtDesktop:
         self.dbus_sent += 1
         if note.key:
             self.ids[note.key] = nid
-        self.receiver.closed(nid, 0)  # a replaced notification no longer has the old buttons
+        self.receiver.closed(nid)  # a replaced notification no longer has the old buttons
         self.receiver.clicks[nid] = clicks
         if note.stay:
             self.receiver.staying.add(nid)
-        self._listen(QDBusConnection.sessionBus())
+        self._listen()
         return True
 
     def _notify_call(self, session: Session, note: desktop.Notice, clicks: Clicks) -> int:
         """The service's id for `note`, or 0 when there is no service to send it to."""
-        bus = QDBusConnection.sessionBus()
-        if not bus.isConnected() or not bus.interface().isServiceRegistered(SERVICE).value():
+        if self.bus is None:
+            self.bus = dbus.connect(self.receiver.signal)
+        if self.bus is None or not (capabilities := self.bus.capabilities()):
             return 0
-        if (program := shutil.which("gdbus")) is None:
-            _warn_no_gdbus()
-            return 0
-        iface = QDBusInterface(SERVICE, PATH, SERVICE, bus)
-        iface.setTimeout(DBUS_TIMEOUT_MS)
-        markup = "body-markup" in (iface.call("GetCapabilities").arguments() or [[]])[0]
-        text = html.escape(note.text, quote=False) if markup else note.text
+        text = html.escape(note.text, quote=False) if "'body-markup'" in capabilities else note.text
         labels = {str(n): label for n, (label, _) in enumerate(note.actions)} | {DEFAULT_ACTION: "Open"}
         app = session.app
-        args = notify_args(
+        args = dbus.notify_args(
             app.title,
             replaces=self.ids.get(note.key or "", 0),
             icon=icon_path(note.icon or app.icon),
@@ -207,7 +201,9 @@ class QtDesktop:
             actions=[part for action in clicks for part in (action, labels[action])],
             stay=note.stay,
         )
-        return gdbus_notify(program, args)
+        nid = self.bus.notify(args)
+        self.bus.dispatch()  # a late "closed" of the one it replaces must not take the new buttons away
+        return nid
 
     def _balloon(self, note: desktop.Notice, click: Callable[[], None] | None) -> bool:
         """No notification service: the tray's own balloon, when the tray is up."""
@@ -252,61 +248,6 @@ class QtDesktop:
     def _balloon_clicked(self) -> None:
         if self.balloon_click is not None:
             self.balloon_click()
-
-
-def gvariant(text: str) -> str:
-    """`text` as a GVariant string literal, the form `gdbus call` parses."""
-    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
-
-
-def notify_args(
-    name: str, *, replaces: int, icon: str, title: str, text: str, actions: list[str], stay: bool
-) -> list[str]:
-    """The arguments of `Notify(susssasa{sv}i)` for `gdbus call`, every string quoted."""
-    listed = "[" + ", ".join(gvariant(a) for a in actions) + "]"
-    return [
-        gvariant(name),
-        str(replaces),
-        gvariant(icon),
-        gvariant(title),
-        gvariant(text),
-        listed,
-        URGENT if stay else "{}",
-        str(NO_TIMEOUT if stay else SERVER_TIMEOUT),
-    ]
-
-
-@cache
-def _warn_no_gdbus() -> None:
-    """Said once a process."""
-    log.warning(
-        "notify: the `gdbus` program is missing (package `libglib2.0-bin` on Debian and Ubuntu); notifications go to "
-        "the tray icon or to a toast, without buttons"
-    )
-
-
-def gdbus_notify(program: str, args: list[str]) -> int:
-    """Call `Notify`: the id the service returns, or 0."""
-    found = re.search(r"uint32 (\d+)", gdbus_call(program, "Notify", args))
-    return int(found[1]) if found else 0
-
-
-def gdbus_call(program: str, method: str, args: list[str]) -> str:
-    """Call a method of the service through `gdbus`: what it prints, or "" when the call fails.
-
-    PySide6 cannot put a D-Bus `u` in a call (a Python int goes as `i`), and the interface's own `Notify` takes its
-    hints as a raw `a{sv}` it cannot marshal; `gdbus` reads the service's signature and sends each type it declares.
-    """
-    call = ["call", "--session", "--dest", SERVICE, "--object-path", PATH, "--method", f"{SERVICE}.{method}"]
-    process = QProcess()
-    process.start(program, [*call, "--timeout", str(GDBUS_TIMEOUT_S), "--", *args])
-    if not process.waitForFinished((GDBUS_TIMEOUT_S + 1) * 1000):
-        process.kill()
-        process.waitForFinished()
-        return ""
-    if process.exitStatus() != QProcess.ExitStatus.NormalExit or process.exitCode() != 0:
-        return ""
-    return bytes(process.readAllStandardOutput().data()).decode(errors="replace")
 
 
 def build_menu(items: tuple[desktop.TrayEntry, ...], picked: Callable[[Any, bool], None]) -> QMenu:

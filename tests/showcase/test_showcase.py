@@ -1,5 +1,7 @@
 """The showcase: every page builds, the demo tabs switch and the interactive demos write the state."""
 
+from collections.abc import Callable
+
 import pytest
 
 import ardor
@@ -98,7 +100,16 @@ def test_default_tab_setting_shows_code_everywhere():
     t.close()
 
 
-@pytest.mark.parametrize(("annotation", "text"), [(str | None, "str | None"), (int, "int")])
+@pytest.mark.parametrize(
+    ("annotation", "text"),
+    [
+        (str | None, "str | None"),
+        (int, "int"),
+        (tuple[str, ...], "tuple[str, ...]"),
+        (Callable[[float], str], "Callable[[float], str]"),
+        (Callable[..., int], "Callable[..., int]"),
+    ],
+)
 def test_fmt_type(annotation, text):
     assert fmt_type(annotation) == text
 

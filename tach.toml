@@ -54,6 +54,10 @@ path = "ardor.media"
 depends_on = []
 
 [[modules]]
+path = "ardor.package"
+depends_on = []
+
+[[modules]]
 path = "ardor.reload"
 depends_on = ["ardor.app", "ardor.state"]
 

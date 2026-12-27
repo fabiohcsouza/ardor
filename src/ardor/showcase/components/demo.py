@@ -97,7 +97,7 @@ def _stage_phone(d: Demo, state: Any):
         yield _stage_content(d, state)
 
 
-def _stage(d: Demo, state: Any):
+def stage(d: Demo, state: Any):
     if d.height:
         with Row(gap=0, height=f"{d.height}rem", width="100%", align="stretch", css=SCREEN, key=f"stage-{d.id}"):
             yield _stage_content(d, state)
@@ -128,4 +128,4 @@ def render_demo(d: Demo, ui: DemoUi, state: Any):
             elif mode == "phone":
                 yield _stage_phone(d, state)
             else:
-                yield _stage(d, state)
+                yield stage(d, state)

@@ -37,6 +37,12 @@ RESULT_FORMATS = ("number", "money", "percent")  # the `TableColumn(format=...)`
 MAX_TEXT = 10_000  # characters of a text value
 
 
+def _all_numbers(values: Iterable[Any]) -> bool:
+    """Whether the cells that are not errors or empty are all numbers, and there is one."""
+    cells = [v for v in values if v not in (None, "") and not isinstance(v, Err)]
+    return bool(cells) and all(is_number(v) for v in cells)
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class DataField:
     """A column of `DataView`: `name` is the row field (a Python name, so a formula can use it); `label` is its title.
@@ -118,9 +124,7 @@ class DataField:
 
     def _check_computed(self) -> None:
         """The settings only rollups and formulas take; a computed field is read-only."""
-        valid = isinstance(self.formula, str) or callable(self.formula)
-        if (self.type == "formula") != (self.formula is not None) or (self.formula is not None and not valid):
-            raise ValueError(f"field {self.name!r}: a formula field needs formula= (a text or a function), others none")
+        self._check_formula()
         if self.format is not None and (self.type not in COMPUTED or self.format not in RESULT_FORMATS):
             raise ValueError(f"field {self.name!r}: format ({', '.join(RESULT_FORMATS)}) is for rollups and formulas")
         if self.to_fields and self.type != "rollup":
@@ -129,6 +133,11 @@ class DataField:
             object.__setattr__(self, "to_fields", tuple(self.to_fields))
         if self.type in COMPUTED:
             object.__setattr__(self, "editable", False)
+
+    def _check_formula(self) -> None:
+        valid = isinstance(self.formula, str) or callable(self.formula)
+        if (self.type == "formula") != (self.formula is not None) or (self.formula is not None and not valid):
+            raise ValueError(f"field {self.name!r}: a formula field needs formula= (a text or a function), others none")
 
     def _set_relation(self) -> None:
         rows = tuple(self.to)
@@ -259,8 +268,7 @@ class DataField:
             return self.fn not in ("list", *DATE_ROLLUPS) and not any(isinstance(v, date) for v in values)
         if self.type != "formula":
             return False
-        cells = [v for v in values if v not in (None, "") and not isinstance(v, Err)]
-        return self.format is not None or (bool(cells) and all(is_number(v) for v in cells))
+        return self.format is not None or _all_numbers(values)
 
     def grid_column(self, values: Iterable[Any] = ()) -> GridColumn:
         kind: GridType = ("multi" if self.many else "select") if self.type == "relation" else _GRID_KINDS[self.type]

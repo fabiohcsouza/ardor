@@ -34,6 +34,19 @@ def _edge(text: str, at: int, limit: int, *, forward: bool) -> int:
     return at + gap + 1 if forward else max(limit, at - SNIPPET_GAP) + gap
 
 
+def _matches(text: str, query: str) -> Iterable[re.Match[str]]:
+    pattern = _pattern(query)
+    return pattern.finditer(text) if pattern else ()
+
+
+def _snippet(text: str, start: int, end: int, radius: int) -> str:
+    """`text[start:end]` with each cut edge moved to a space and marked with `…`."""
+    head, tail = start > 0, end < len(text)
+    start = _edge(text, start, start + radius, forward=True) if head else start
+    end = _edge(text, end, end - radius, forward=False) if tail else end
+    return f"{ELLIPSIS if head else ''}{text[start:end].strip()}{ELLIPSIS if tail else ''}"
+
+
 def search_snippets(text: str, query: str, *, radius: int = 60, limit: int = 3) -> tuple[str, ...]:
     """Pieces of `text` around the matches of the words of `query` (case-insensitive), up to `limit`.
 
@@ -42,29 +55,21 @@ def search_snippets(text: str, query: str, *, radius: int = 60, limit: int = 3) 
     """
     if radius < 0 or limit < 1:
         raise ValueError("search_snippets: radius is 0 or more and limit is 1 or more")
-    pattern = _pattern(query)
     spans: list[list[int]] = []
-    for m in pattern.finditer(text) if pattern else ():
+    for m in _matches(text, query):
         start, end = max(0, m.start() - radius), min(len(text), m.end() + radius)
         if spans and start <= spans[-1][1]:
             spans[-1][1] = end
         else:
             spans.append([start, end])
-    out = []
-    for start, end in spans[:limit]:
-        head, tail = start > 0, end < len(text)
-        start = _edge(text, start, start + radius, forward=True) if head else start
-        end = _edge(text, end, end - radius, forward=False) if tail else end
-        out.append(f"{ELLIPSIS if head else ''}{text[start:end].strip()}{ELLIPSIS if tail else ''}")
-    return tuple(out)
+    return tuple(_snippet(text, start, end, radius) for start, end in spans[:limit])
 
 
 def match_segments(text: str, query: str) -> list[tuple[str, bool]]:
     """`text` cut into `(piece, is_match)` where a piece matches a word of `query`; the pieces join back to `text`."""
-    pattern = _pattern(query)
     out: list[tuple[str, bool]] = []
     last = 0
-    for m in pattern.finditer(text) if pattern else ():
+    for m in _matches(text, query):
         if m.start() > last:
             out.append((text[last : m.start()], False))
         out.append((m[0], True))

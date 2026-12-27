@@ -183,9 +183,9 @@ class NativeTransport:
             return None
         # each is imported only when a tray or a notification needs it
         if sys.platform.startswith("linux"):
-            from . import qt_desktop
+            from .linux import desktop as linux_desktop
 
-            return qt_desktop.get(win.native, headless=self.headless)
+            return linux_desktop.get(win.native, headless=self.headless)
         if sys.platform == "win32":
             from .windows import desktop as win_desktop
 

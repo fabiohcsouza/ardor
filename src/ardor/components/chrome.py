@@ -143,14 +143,14 @@ def _clean_look(data: Any) -> Look:
     if not isinstance(data, dict):
         raise ValueError("appearance expected")
     look = replace(Look(), **{f.name: data[f.name] for f in fields(Look) if f.name in data})
-    if (
-        look.mode not in {m for m, *_ in MODES}
-        or look.base not in BASES
-        or (look.accent != "default" and look.accent not in ACCENTS)
-        or look.radius not in RADII
-        or look.scale not in SCALES
-        or not isinstance(look.motion, bool)
-    ):
+    options = (
+        (look.mode, {m for m, *_ in MODES}),
+        (look.base, BASES),
+        (look.accent, {"default": None, **ACCENTS}),
+        (look.radius, RADII),
+        (look.scale, SCALES),
+    )
+    if not all(value in allowed for value, allowed in options) or not isinstance(look.motion, bool):
         raise ValueError("appearance not in options")
     return look
 

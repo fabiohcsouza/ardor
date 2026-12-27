@@ -8,6 +8,7 @@ sits in the list otherwise does not matter. A flat list keeps old documents, ids
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, fields
 from types import MappingProxyType
 from typing import Any, Literal
@@ -200,13 +201,13 @@ def _check_values(b: Block) -> None:
 
 def _check_place(b: Block) -> None:
     """Where the block sits among the others and how wide it is."""
-    if _bad_int(b.cols) or b.cols not in COLUMN_COUNTS:
+    if not _int_in(b.cols, COLUMN_COUNTS):
         raise ValueError(f"`cols` is one of {COLUMN_COUNTS}")
-    if _bad_int(b.col) or not 0 <= b.col < max(COLUMN_COUNTS) or (b.col and not b.parent):
+    if not _int_in(b.col, range(max(COLUMN_COUNTS))) or (b.col and not b.parent):
         raise ValueError("invalid `col`")
     if not isinstance(b.parent, str) or len(b.parent) > MAX_ID or b.parent == b.id:
         raise ValueError("invalid `parent`")
-    if _bad_int(b.width) or b.width not in WIDTHS:
+    if not _int_in(b.width, WIDTHS):
         raise ValueError(f"`width` is one of {WIDTHS}")
 
 
@@ -219,6 +220,10 @@ def _check_ref(b: Block) -> None:
 
 def _bad_int(value: object) -> bool:
     return isinstance(value, bool) or not isinstance(value, int)
+
+
+def _int_in(value: object, allowed: tuple[int, ...] | range) -> bool:
+    return not _bad_int(value) and value in allowed
 
 
 def _check_text(b: Block) -> None:
@@ -238,13 +243,18 @@ def _check_rows(b: Block) -> None:
     rows = b.rows
     if not isinstance(rows, tuple) or not 1 <= len(rows) <= MAX_ROWS:
         raise ValueError(f"a table has 1 to {MAX_ROWS} rows")
-    if (
-        not all(isinstance(r, tuple) and len(r) == len(rows[0]) for r in rows)
-        or not 1 <= len(rows[0]) <= MAX_TABLE_COLS
-    ):
+    if not all(_is_row(r, rows[0]) for r in rows) or not 1 <= len(rows[0]) <= MAX_TABLE_COLS:
         raise ValueError(f"the rows of a table have the same length, 1 to {MAX_TABLE_COLS} cells")
-    if not all(isinstance(c, str) and len(c) <= MAX_CELL and "\n" not in c for r in rows for c in r):
+    if not all(_is_cell(c) for r in rows for c in r):
         raise ValueError(f"a cell is one line of at most {MAX_CELL} characters")
+
+
+def _is_row(value: object, first: tuple[str, ...]) -> bool:
+    return isinstance(value, tuple) and len(value) == len(first)
+
+
+def _is_cell(value: object) -> bool:
+    return isinstance(value, str) and len(value) <= MAX_CELL and "\n" not in value
 
 
 def clean_blocks(data: object) -> tuple[Block, ...]:
@@ -260,18 +270,25 @@ def clean_blocks(data: object) -> tuple[Block, ...]:
 
 def check_tree(by_id: dict[str, Block]) -> None:
     for b in by_id.values():
-        parent = by_id.get(b.parent) if b.parent else None
-        if b.parent and (parent is None or parent.type not in CONTAINERS):
+        if not b.parent:
+            continue
+        parent = by_id.get(b.parent)
+        if parent is None or parent.type not in CONTAINERS:
             raise ValueError("`parent` is the id of a toggle or columns block")
-        if parent and b.col >= (parent.cols if parent.type == "columns" else 1):
+        if b.col >= (parent.cols if parent.type == "columns" else 1):
             raise ValueError("`col` is outside the columns of the parent")
     for b in by_id.values():
-        node, depth = b, 0
-        while node.parent:
-            node, depth = by_id[node.parent], depth + 1
+        for depth, _ in enumerate(_ancestors(b, by_id), 1):
             if depth > MAX_DEPTH:
                 raise ValueError(f"blocks nest up to {MAX_DEPTH} levels")
     _check_synced(by_id)
+
+
+def _ancestors(b: Block, by_id: dict[str, Block]) -> Iterator[Block]:
+    """The blocks that hold `b`, the nearest first; lazy, so a loop of parents ends where the caller stops."""
+    while b.parent:
+        b = by_id[b.parent]
+        yield b
 
 
 def _check_synced(by_id: dict[str, Block]) -> None:
@@ -288,11 +305,8 @@ def _check_synced(by_id: dict[str, Block]) -> None:
             continue
         if target.type == "view":
             raise ValueError("a synced block cannot point at a view")
-        node = b
-        while node.parent:
-            node = by_id[node.parent]
-            if node is target:
-                raise ValueError("a synced block cannot point at one of its ancestors")
+        if any(node is target for node in _ancestors(b, by_id)):
+            raise ValueError("a synced block cannot point at one of its ancestors")
         if has_synced(target):
             raise ValueError("a synced block points at a block that holds no synced block (no chains)")
 

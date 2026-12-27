@@ -392,6 +392,14 @@ def _heading(level: int, text: str, seen: dict[str, int] | None) -> str:
     return f'<h{level} id="md-{slug}{"" if seen[slug] == 1 else f"-{seen[slug]}"}">{body}</h{level}>'
 
 
+def _quote(lines: list[str], i: int) -> tuple[str, int]:
+    quote: list[str] = []
+    while i < len(lines) and lines[i].startswith(">"):
+        quote.append(lines[i][1:].strip())
+        i += 1
+    return f"<blockquote>{inline(' '.join(quote))}</blockquote>", i
+
+
 def _block(lines: list[str], i: int, seen: dict[str, int] | None, depth: int) -> tuple[str, int]:
     line = lines[i]
     if m := FENCE.match(line):
@@ -404,11 +412,7 @@ def _block(lines: list[str], i: int, seen: dict[str, int] | None, depth: int) ->
         if pattern.match(line):
             return _list(lines, i, pattern, tag, depth)
     if line.startswith(">"):
-        quote: list[str] = []
-        while i < len(lines) and lines[i].startswith(">"):
-            quote.append(lines[i][1:].strip())
-            i += 1
-        return f"<blockquote>{inline(' '.join(quote))}</blockquote>", i
+        return _quote(lines, i)
     para = [line.strip()]
     i += 1
     while i < len(lines) and lines[i].strip() and not _is_block_start(lines[i]):

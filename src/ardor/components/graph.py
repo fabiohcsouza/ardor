@@ -22,6 +22,13 @@ MAX_LABEL = 200
 MIN_SIZE, MAX_SIZE = 0.25, 8.0
 
 
+def _check_size(size: Any) -> None:
+    if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size):
+        raise ValueError("size must be a finite number")
+    if not MIN_SIZE <= size <= MAX_SIZE:
+        raise ValueError(f"size outside {MIN_SIZE}..{MAX_SIZE}")
+
+
 @dataclass(frozen=True, slots=True)
 class GraphNode:
     """`Graph` node: unique `id`, `label` (the visible text), `group` (decides the color) and `size` (1 = normal)."""
@@ -37,11 +44,7 @@ class GraphNode:
                 raise ValueError(f"invalid node {what}: use a text of 1 to {limit} characters")
         if not isinstance(self.group, str) or len(self.group) > MAX_ID:
             raise ValueError(f"invalid group: use a text of up to {MAX_ID} characters")
-        size = self.size
-        if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size):
-            raise ValueError("size must be a finite number")
-        if not MIN_SIZE <= size <= MAX_SIZE:
-            raise ValueError(f"size outside {MIN_SIZE}..{MAX_SIZE}")
+        _check_size(self.size)
 
 
 def _edge_ends(edge: Any, index: dict[str, int]) -> tuple[str, str]:

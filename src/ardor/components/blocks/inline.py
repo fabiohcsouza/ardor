@@ -68,7 +68,7 @@ def inline_span(text: str, start: int, end: int) -> tuple[int, int]:
         a, b = m.span()
         if b <= start or end <= a or (start <= a and b <= end):
             continue
-        i, j = m.span("label") if m["label"] else m.span(m.lastgroup or 0)
+        i, j = m.span("label" if m.lastgroup == "url" else str(m.lastgroup))
         if i <= start and end <= j:
             if m["code"]:
                 return start, end

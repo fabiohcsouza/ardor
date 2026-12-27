@@ -75,11 +75,18 @@ def _completion(item: dict[str, Any]) -> CodeCompletion:
     )
 
 
+def _hover_part(part: Any) -> Any:
+    """A `MarkedString` or `MarkupContent`: the text itself or its `value`."""
+    if isinstance(part, str):
+        return part
+    return part.get("value") if isinstance(part, dict) else None
+
+
 def hover_text(result: Any) -> str | None:
     """The text of a `Hover`, plain: Markdown fences are removed and the rest is shown as typed (never as HTML)."""
     contents = result.get("contents") if isinstance(result, dict) else None
     parts = contents if isinstance(contents, list) else [contents]
-    texts = [p if isinstance(p, str) else p.get("value") if isinstance(p, dict) else None for p in parts]
+    texts = [_hover_part(p) for p in parts]
     text = "\n\n".join(t for t in texts if isinstance(t, str))
     plain = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("```")).strip()
     return plain[:HOVER_MAX] or None

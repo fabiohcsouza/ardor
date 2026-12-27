@@ -68,6 +68,20 @@ def _pairs(data: Mapping[str, Any] | Sequence[tuple[Any, Any]], what: str) -> li
     return pairs
 
 
+def _slices(pairs: list[tuple[str, float]], total: float, outer: float, inner: float, pick: _Picker) -> list[str]:
+    """One path per value above zero, clockwise from the top."""
+    angle, parts = 0.0, []
+    for k, (name, value) in enumerate(pairs):
+        if value <= 0:
+            continue
+        end = angle + 2 * math.pi * value / total
+        d = _slice(outer, inner, angle, min(end, angle + 2 * math.pi - 1e-4))
+        tip = _tip("", [(name, value, k)], pick)
+        parts.append(f'<path class="slice" d="{d}" fill="{_color(k)}" {tip} {pick.attrs("", k, name, value)}/>')
+        angle = end
+    return parts
+
+
 def _pie(
     data: Mapping[str, Any] | Sequence[tuple[Any, Any]],
     *,
@@ -84,16 +98,11 @@ def _pie(
     if total <= 0:
         return _svg(_PIE, height, label, "")
     outer, inner = _PIE / 2 - 2, (_PIE / 2 - 2) * 0.62 if donut else 0.0
-    angle, parts = 0.0, []
-    for k, (name, value) in enumerate(pairs):
-        if value <= 0:
-            continue
-        end = angle + 2 * math.pi * value / total
-        d = _slice(outer, inner, angle, min(end, angle + 2 * math.pi - 1e-4))
-        tip = _tip("", [(name, value, k)], pick)
-        parts.append(f'<path class="slice" d="{d}" fill="{_color(k)}" {tip} {pick.attrs("", k, name, value)}/>')
-        angle = end
-    body = "".join(parts) + (_center(center) if donut else "") + (_legend(names, _PIE, height) if names else "")
+    body = (
+        "".join(_slices(pairs, total, outer, inner, pick))
+        + (_center(center) if donut else "")
+        + (_legend(names, _PIE, height) if names else "")
+    )
     share = "; ".join(f"{name} {pick.text(value)} ({_percent(100 * value / total)})" for name, value in pairs[:8])
     return _svg(_PIE, height, f"{label}. {share}", body, picked=pick.selected is not None)
 

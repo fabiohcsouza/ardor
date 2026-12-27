@@ -2,6 +2,28 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.64 (2026-12-27)
+
+Added:
+
+- `python -m ardor.package` makes an AppImage of the app of the current project: one file that opens on Linux with no
+  Python and nothing to install (x86_64, glibc 2.34 or newer). See `docs/packaging.md`.
+- A documentation site, <https://fabiohcsouza.github.io/ardor/>: install, a first app, guides, a page for each component
+  with a preview to click, the reference and the examples.
+
+Changed:
+
+- On Linux, `notify` with buttons and `stay` no longer needs the `gdbus` program: it uses GLib's own library
+  (`libgio-2.0.so.0`, package `libglib2.0-0` on Debian and Ubuntu).
+
+Fixed:
+
+- On GNOME, a click on a notification or on one of its buttons reaches the app.
+- The chart of a `DataView` shows again with a range filter that is open at one end, or a range of numbers, on its x or
+  series field.
+- The showcase shows the types of callbacks and open tuples as they are written, such as `Callable[[float], str]` and
+  `tuple[str, ...]`.
+
 ## 0.0.63 (2026-12-27)
 
 Added:

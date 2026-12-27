@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import types
 import typing
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from functools import cache
 
 import ardor
@@ -14,6 +14,11 @@ from ardor import Column, Grid, Heading, Text
 from .prose import prose
 
 _NO_DEFAULT = "—"
+_NAMES = {type(None): "None", ...: "..."}
+
+
+def _each(args: Iterable[typing.Any], separator: str) -> str:
+    return separator.join(fmt_type(a) for a in args)
 
 
 def fmt_type(t: typing.Any) -> str:
@@ -25,11 +30,13 @@ def fmt_type(t: typing.Any) -> str:
     if origin is typing.Literal:
         return " | ".join(f'"{a}"' if isinstance(a, str) else repr(a) for a in args)
     if origin in (typing.Union, types.UnionType):
-        return " | ".join(fmt_type(a) for a in args)
-    if t is type(None):
-        return "None"
+        return _each(args, " | ")
+    if isinstance(t, list):  # the arguments of a `Callable`
+        return f"[{_each(t, ', ')}]"
+    if t in _NAMES:
+        return _NAMES[t]
     if origin is not None:
-        return f"{getattr(origin, '__name__', str(origin))}[{', '.join(fmt_type(a) for a in args)}]"
+        return f"{getattr(origin, '__name__', str(origin))}[{_each(args, ', ')}]"
     return getattr(t, "__name__", str(t))
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "pyardor"  # on PyPI; the import stays `ardor`
-version = "0.0.63"
+version = "0.0.64"
 description = "Desktop UI in Python with the shadcn look."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
@@ -20,6 +20,11 @@ dependencies = [
     # Windows ships no time zone database: `Locale(time_zone=)` reads it through zoneinfo.
     "tzdata; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Documentation = "https://fabiohcsouza.github.io/ardor/"
+Repository = "https://github.com/fabiohcsouza/ardor"
+Changelog = "https://github.com/fabiohcsouza/ardor/blob/master/CHANGELOG.md"
 
 [project.scripts]
 demo = "ardor.showcase.__main__:main"  # the component showcase
@@ -41,6 +46,11 @@ dev = [
     "vulture>=2.14",
     "xenon>=0.9",
 ]
+docs = [
+    "mkdocstrings-python>=2.0.12",
+    "zensical==0.1.8",
+    "zensical-folio",
+]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.20"]
@@ -48,6 +58,9 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "ardor"
+
+[tool.uv.sources]
+zensical-folio = { git = "https://github.com/fabiohcsouza/zensical-folio", rev = "v0.0.1" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -79,6 +92,11 @@ include = ["src", "tests", "examples"]
 [tool.rumdl]
 disable = ["MD013", "MD033"]  # line length, inline HTML
 
+[tool.rumdl.per-file-flavor]
+"docs/start/*.md" = "mkdocs"  # content tabs
+"docs/guides/*.md" = "mkdocs"
+"docs/examples/*.md" = "mkdocs"
+
 [tool.rumdl.MD060]
 enabled = true
 style = "aligned"  # table columns padded to line up
@@ -91,8 +109,9 @@ min_confidence = 100
 fmt = "ruff format . && ruff check . --fix && rumdl fmt . && npm run fmt && python tools/build.py"
 lint = "ruff format --check . && ruff check . && rumdl check . && npm run lint && python tools/build.py --check"
 type = "ty check"
-code = "tach check && vulture && xenon --max-absolute C src"
+code = "tach check && vulture && xenon --max-absolute B src"
 sec = "bandit -q -r src && pip-audit && uvx semgrep@1.190.0 scan --config p/python --metrics off --error --quiet src"
 test = "pytest"
 native = "pytest -m native"
+docs = "python -m tools.site && python -m zensical_folio.facts && zensical build --clean --strict"  # --group docs
 check = "task lint && task type && task code && task sec && task test"

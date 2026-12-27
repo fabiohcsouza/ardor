@@ -2,6 +2,33 @@
 
 One entry per work session, newest first. What changed for users of the library is in [`CHANGELOG.md`](../CHANGELOG.md).
 
+## 2026-12-27
+
+- Did: notifications on Linux call libgio through `ctypes` (issue 28). Why: `gdbus` is a separate package, and PySide6
+  cannot put a D-Bus `u` or `a{sv}` in a call.
+- Bug: GNOME sends the answer of a notification only to the connection that sent it, which was the `gdbus` process,
+  already gone → one connection sends and listens → `tests/notify/test_bus.py`, with a service that answers each way.
+- Bug: the tests of a stuck service had no service: its object was dropped at once and took the process along → a test
+  of a stuck process checks that it still runs at the end → `stuck`, `stuck_notify`, `quitting_stuck`.
+- Did: every function is at complexity 10 or less, and `task code` holds it (`xenon --max-absolute B`, issue 59). Old and
+  new code gave the same result on seeded cases of each function that changed.
+- Bug: the filter chip of a chart read every range as two dates, and a range may be open or of numbers → what shows a
+  filter takes every value `check_condition` lets through → `test_the_chip_of_a_range_shows_an_open_end`.
+- Bug: tests of `async` handlers slept 50 ms and hoped the handler was at its `await`; a busy machine was not → the
+  handler waits for a gate the test opens → `tests/test_async_substate.py`.
+- Did: `python -m ardor.package` makes an AppImage (issue 76). Why this and not Flatpak or Briefcase: the table in
+  `docs/packaging.md`. One walk from what Qt and Python open decides which system libraries go in and which parts of Qt
+  stay out.
+- Did: what Mesa's driver loads stays on the host, on top of AppImage's own list. Why: an older copy of `libxcb-dri3`
+  in the package would be loaded in place of the one a newer driver expects.
+- Bug: the workflow ran `--smoke` and looked only at the exit code, which is 0 with an empty page too → a check reads the
+  `"ok": true` that the command prints → `build.yml`.
+- Did: the documentation site (issue 62), built by `uv run --group docs task docs` with Zensical and the theme
+  `zensical-folio`. The component pages come from the showcase. A demo with a finite set of events is recorded at build
+  time and replayed in the page with no server; the others are pictures.
+- Bug: a picture was taken before the page had turned dark, and came out light → the camera checks the theme before it
+  shoots, and stops the build if it never changes → `Camera.settle` in `tools/site/shot.py`.
+
 ## 2026-12-26
 
 - Did: Windows notifications are toasts with buttons and `stay` (issue 71). Why: a `NotifyIcon` balloon has neither.

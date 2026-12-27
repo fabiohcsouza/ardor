@@ -18,7 +18,7 @@ from ardor import (
     aggregate_records,
     read_records,
 )
-from ardor.l10n import L10n, using
+from ardor.l10n import L10n, format_date, using
 from ardor.testing import Tester
 from ardor.tree import iter_nodes
 
@@ -98,6 +98,9 @@ class Board(State):
     def keep(self, spec: ViewSpec) -> None:
         self.spec = spec
 
+    def narrow(self, flt: DataFilter) -> None:
+        self.query = DataQuery(filters=(flt,))
+
 
 def make(spec: ViewSpec | None = None) -> Tester:
     def view(s: Board):
@@ -122,6 +125,28 @@ def test_picking_a_mark_adds_a_filter_and_a_chip_removes_it():
     assert t.state.query.filters == (DataFilter("status", "any_of", ("Done",)),)
     t.click("dv-chip-status")
     assert t.state.query.filters == ()
+
+
+@pytest.mark.parametrize(
+    ("field", "bounds", "text"),
+    [
+        ("due", (date(2026, 1, 5), None), f"{format_date(date(2026, 1, 5))} – …"),
+        ("due", (None, date(2026, 1, 5)), f"… – {format_date(date(2026, 1, 5))}"),
+        ("hours", (1, None), "1 – …"),
+        ("hours", (1, 5), "1 – 5"),
+        ("due", (None, None), None),
+    ],
+)
+def test_the_chip_of_a_range_shows_an_open_end(field: str, bounds: tuple[Any, Any], text: str | None):
+    t = make(ViewSpec("chart", chart="bar", x=field, y="count"))
+    t.session.submit(t.session.apply_handler, Board.narrow, DataFilter(field, "range", bounds)).result()
+    t.settle()
+    assert not t.toasts
+    if text is None:
+        with pytest.raises(LookupError):
+            t.find(f"dv-chip-{field}")
+    else:
+        assert t.find(f"dv-chip-{field}").props["text"].endswith(f": {text}")
 
 
 def test_picking_with_a_series_filters_both_and_a_date_bucket_filters_its_days():
