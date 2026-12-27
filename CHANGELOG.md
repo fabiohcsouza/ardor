@@ -2,7 +2,7 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
-## Unreleased
+## 0.0.69 (2026-12-27)
 
 ### Added
 
@@ -11,7 +11,8 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 ### Changed
 
-- `tooltip=` shows the same hint as `Tooltip`, in the theme, in place of the system one.
+- `tooltip=` shows the same hint as `Tooltip`, in the theme, in place of the system one. The element carries
+  `data-hint` instead of `title`: a test or CSS that selects by `title=` selects by `data-hint=`.
 - A menu or popover trigger stretches with its column, `width=` or `grow=`.
 - The system message of the chat follows the radius of the theme.
 
