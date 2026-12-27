@@ -6,9 +6,10 @@ from typing import Any, cast
 import pytest
 
 from ardor import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub, State, desktop
-from ardor.transport import native, win_desktop
+from ardor.transport import native
 from ardor.transport.native import NativeTransport
-from ardor.transport.win_desktop import Row
+from ardor.transport.windows import desktop as win_desktop
+from ardor.transport.windows.desktop import Row
 
 
 class Job(State):
@@ -52,6 +53,41 @@ def test_the_net_namespaces_refuse_to_load_outside_windows(monkeypatch):
     monkeypatch.setattr(win_desktop.sys, "platform", "linux")
     with pytest.raises(OSError, match="only on Windows"):
         win_desktop._net()
+
+
+def form(icon: str) -> Any:
+    """A window: what is sent to it runs at once, and nothing can be sent once it closed."""
+
+    def send(action: Any) -> None:
+        if window.IsDisposed:
+            raise RuntimeError("no window handle")
+        action()
+
+    window = SimpleNamespace(Icon=icon, IsDisposed=False, BeginInvoke=send)
+    return window
+
+
+def host_on(monkeypatch: pytest.MonkeyPatch, *windows: Any) -> win_desktop.WinDesktop:
+    """The host bound to the first of the app's `windows`."""
+    forms = SimpleNamespace(Application=SimpleNamespace(OpenForms=windows))
+    monkeypatch.setattr(win_desktop, "_net", lambda: (SimpleNamespace(Action=lambda fn: fn), None, forms))
+    return win_desktop.WinDesktop(windows[0], headless=False)
+
+
+def test_another_window_takes_over_when_the_one_that_notified_first_closes(monkeypatch):
+    extra, main = form("extra.ico"), form("main.ico")
+    host, ran = host_on(monkeypatch, extra, main), []
+    extra.IsDisposed = True
+    assert host._icon(None) == "main.ico"
+    host.run(lambda: ran.append("click"))
+    assert ran == ["click"]
+
+
+def test_nothing_runs_nor_raises_once_the_last_window_closed(monkeypatch):
+    main = form("main.ico")
+    host = host_on(monkeypatch, main)
+    main.IsDisposed = True
+    host.run(lambda: pytest.fail("there is no window to run it on"))
 
 
 def transport_on(monkeypatch: pytest.MonkeyPatch, platform: str) -> NativeTransport:

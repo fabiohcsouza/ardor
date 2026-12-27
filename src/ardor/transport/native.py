@@ -187,7 +187,7 @@ class NativeTransport:
 
             return qt_desktop.get(win.native, headless=self.headless)
         if sys.platform == "win32":
-            from . import win_desktop
+            from .windows import desktop as win_desktop
 
             return win_desktop.get(win.native, headless=self.headless)
         return None

@@ -7,10 +7,9 @@ notify("Ana is calling", key="call", stay=True, actions=[("Answer", Dash.answer)
 dismiss_notification("call")                                     # Ana gave up
 ```
 
-Where it really happens: Linux uses the freedesktop notification service and a `QSystemTrayIcon`; Windows uses a
-WinForms `NotifyIcon` and its balloon (a toast on Windows 10 and 11); `--web` and macOS hand `notify` to the page's
-Notification API (the browser asks for permission) and have no tray. Anything that cannot be shown falls back to an
-in-app `toast`.
+Where it really happens: Linux uses the freedesktop notification service and a `QSystemTrayIcon`; Windows uses its
+own toasts (Windows 10 and 11) and a WinForms `NotifyIcon`; `--web` and macOS hand `notify` to the page's Notification
+API (the browser asks for permission) and have no tray. Anything that cannot be shown falls back to an in-app `toast`.
 """
 
 from __future__ import annotations
@@ -106,14 +105,16 @@ def notify(
 
     `actions=[("Answer", Call.answer), ("Decline", Call.decline)]` adds buttons, each with a handler without arguments.
     `stay=True` keeps the notification on screen until the user answers it or `dismiss_notification(key)` takes it
-    away. Linux shows the buttons and `stay` (it marks the notification as urgent); the page's Notification API has
-    `stay` and no buttons; Windows has neither. There the notification is a plain one, so give it an `on_click` too.
+    away. Linux shows both (`stay` marks the notification as urgent). Windows shows both too: the first 5 buttons, and
+    a "Dismiss" one when `stay` comes without `actions`; its X moves the notification to the Notification Center, where
+    the buttons still work. "Do not disturb" sends it straight there, except with `stay`, which Windows treats as a
+    reminder. The page's Notification API has `stay` and no buttons, so give the notification an `on_click` too.
 
     `icon` is a Lucide name or a local image path (default on Linux: `App(icon=)`; the name shown there is
     `App(title=)`). `key` replaces an earlier notification with the same key where the system allows it. Linux/Qt uses
-    the freedesktop notification service (or the tray's balloon); Windows the balloon of a tray icon (shown as a
-    toast); `--web` and macOS use the page's Notification API. If nothing can show it, a `toast` appears in the window
-    instead.
+    the freedesktop notification service (or the tray's balloon); Windows a toast under the name and icon of the app
+    (it draws no Lucide name, `.svg` or `.webp`); `--web` and macOS use the page's Notification API. If nothing can show
+    it, or the user turned the notifications of the app off in Windows, a `toast` appears in the window instead.
     Headless runs and the `Tester` never show anything: they record it (`Tester.notifications`).
     """
     _text("notify", "title", title, TITLE_MAX, required=True)
