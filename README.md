@@ -426,7 +426,9 @@ Version 0.0.51. On PyPI the package is called `pyardor` (`pip install pyardor`);
 
 - The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
 - `Tray` and system notifications run on Linux (Qt) and Windows; on macOS `notify` shows a toast.
-  Buttons of a notification show on Linux only.
+  Buttons of a notification show on Linux and Windows; Windows shows the first 5.
+- On Windows the first notification adds the app's name and icon (not `.svg` or `.webp`) to the registry of the user, under
+  `Software\Classes\AppUserModelId\ardor.<title>`. Windows shows no notification without it.
 - On Android there is no file dialog, no tray and no second window, and `notify` shows a toast.
 - `export_page` writes PNG, in native mode.
 - `shapes_to_pdf` draws with Qt, so it needs native mode on Linux; `export_png` works everywhere.

@@ -2,6 +2,25 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Added:
+
+- `notify(actions=, stay=)` work on Windows: up to 5 buttons, each with its handler, and a notification that stays on
+  screen until it is answered, closed or taken away with `dismiss_notification(key)`.
+
+Changed:
+
+- On Windows a notification shows the name of the app and its icon (`App(title=, icon=)`; not `.svg` or `.webp`), and
+  goes away when the app closes. The first one adds them to the registry of the user, under
+  `Software\Classes\AppUserModelId\ardor.<title>`.
+- With the notifications of the app turned off in Windows, `notify` shows an in-app toast and `on_result` gets
+  `"toast"`.
+
+Fixed:
+
+- On Windows, notifications and the tray menu keep working after the window that sent the first notification closes.
+
 ## 0.0.62 (2026-12-26)
 
 Added:

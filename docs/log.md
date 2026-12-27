@@ -4,6 +4,12 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Did: Windows notifications are toasts with buttons and `stay` (issue 71). Why: a `NotifyIcon` balloon has neither.
+  The WinRT API comes through the .NET that pywebview already loads, so there is no new dependency.
+- Did: the refusal of a toast is read from its `Failed` event. Why: `Setting` raises before the first toast of an app,
+  and kept saying `Enabled` with the app turned off.
+- Bug: on Windows the notifications ran on the window that sent the first one, and stopped when it closed → the UI
+  thread is reached through any window still open → `tests/desktop/test_windows.py`.
 - Did: 64 functions of complexity 13 to 20 are at 10 or less (issue 59). Left: those in `blocks/` and `workspace/`, the
   ones at 11 and 12, and the `chat_agent` demo, whose page shows its code.
 - Bug: Markdown lists nested 250 deep ended the view, and a chat shows text from outside → a parser that calls itself
