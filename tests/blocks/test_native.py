@@ -200,3 +200,11 @@ def test_text_sent_from_a_synced_copy_stays_when_the_app_changes_the_source_firs
 
 def test_each_change_carries_the_document_as_it_was():
     run("change-as-it-was")
+
+
+def test_a_view_is_duplicated_pasted_and_undone_and_the_app_copies_it_once():
+    run("copy-views")
+
+
+def test_the_component_of_an_empty_workspace_is_centred_and_comes_back():
+    run("workspace-empty")

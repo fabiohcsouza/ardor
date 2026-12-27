@@ -112,6 +112,13 @@ class WorkspaceState(State):
 
     keep_layout: WorkspaceLayout = WorkspaceLayout(WorkspacePane(("long", "draft"), "long"))
     note: Field = Field()
+    start_layout: WorkspaceLayout = WorkspaceLayout(None)
+
+    def start_change(self, layout: WorkspaceLayout) -> None:
+        self.start_layout = layout
+
+    def start_open(self, doc: str) -> None:
+        self.start_layout = open_doc(self.start_layout, doc)
 
     def change(self, layout: WorkspaceLayout) -> None:
         self.layout = layout

@@ -5,7 +5,8 @@ the sequence did not change) and a dict for each block that is new (all fields) 
 that changed). Every id of `order` must be a block the document holds or one of `blocks`: the page cannot name what
 neither side has. With `gone`, the ids the page removed, the change may be older than the document the app holds now,
 and it is read over that one (`_late`). A plain list of blocks (the whole document) is still accepted. `on_blocks` gets
-the same event as a list of `BlockChange`.
+the same event as a list of `BlockChange`. With `on_copy_view` a delta may also carry `copies`, `{new_id: source_id}`
+for each view block the page duplicated or pasted (`copies.py`).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from typing import Any, Literal
 
 from ...tree import Args
 from .media import MAX_SRC
-from .model import BLOCK_FIELDS, CONTAINERS, MAX_BLOCKS, NO_TEXT, Block, block_json, check_tree, clean_blocks
+from .model import BLOCK_FIELDS, CONTAINERS, MAX_BLOCKS, MAX_ID, NO_TEXT, Block, block_json, check_tree, clean_blocks
 
 FIELDS = frozenset(f.name for f in fields(Block))
 OWNED = tuple((name, types, Block.__dataclass_fields__[name].default) for name, types in BLOCK_FIELDS.items())
@@ -71,11 +72,15 @@ def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection
             raise ValueError(f"ref {b.ref!r:.40} is not a block this document holds")
 
 
-def _check_views(held: dict[str, Block], blocks: list[Block]) -> None:
-    """Only Python makes a `view` block: the page sends back the ones the document holds."""
+def _check_views(held: dict[str, Block], blocks: list[Block], copies: dict[str, str]) -> None:
+    """Only Python makes a `view` block: the page sends back the ones the document holds, and a new one only as a
+    copy of one of them (`copies`, when the app has `on_copy_view`)."""
     for b in blocks:
         before = held.get(b.id)
         if b.type == "view" and not (before and before.type == "view"):
+            source = None if before else held.get(copies.get(b.id, ""))
+            if source and source.type == "view":
+                continue
             raise ValueError(f"block {b.id!r:.40} is a view this document does not hold; only the app adds one")
 
 
@@ -87,6 +92,7 @@ class Removed:
     def __init__(self, items: tuple[Block, ...]) -> None:
         self.items = self.expected = items
         self.blocks: dict[str, Block] = {}
+        self.failed: str | None = None  # the change `on_copy_view` did not finish
 
     def take(self, new: tuple[Block, ...]) -> None:
         """The page changed the document to `new`."""
@@ -101,6 +107,7 @@ class Removed:
 
     def follow(self, old: Removed) -> None:
         """`old` is the same editor in the previous build."""
+        self.failed = old.failed
         if self.items in (old.items, old.expected):
             self.blocks, self.expected = old.blocks, old.expected
 
@@ -127,16 +134,32 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
     return sent
 
 
-def _check(known: dict[str, Block], blocks: list[Block], sources: Collection[str], out: tuple[Block, ...]) -> None:
+def _check(
+    known: dict[str, Block],
+    blocks: list[Block],
+    sources: Collection[str],
+    out: tuple[Block, ...],
+    copies: dict[str, str],
+) -> None:
     _check_origin(known, blocks)
     _check_refs(known, blocks, sources, {b.id for b in out})
-    _check_views(known, blocks)
+    _check_views(known, blocks, copies)
     _check_total(out)
 
 
-def _envelope(data: Any) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
-    """`order`, `blocks` and `gone` of a delta, with their shape and size checked."""
-    if not isinstance(data, dict) or set(data) - {"gone"} != {"order", "blocks"}:
+def _copies(data: dict[str, Any]) -> dict[str, str]:
+    """`copies` of a delta: ids to ids, checked."""
+    copies = data.get("copies", {})
+    if not isinstance(copies, dict) or len(copies) > MAX_BLOCKS:
+        raise ValueError("invalid change")
+    if not all(isinstance(i, str) and 0 < len(i) <= MAX_ID for pair in copies.items() for i in pair):
+        raise ValueError("invalid change")
+    return copies
+
+
+def _envelope(data: Any, extra: set[str]) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
+    """`order`, `blocks` and `gone` of a delta, with their shape and size checked; `extra`: the other keys allowed."""
+    if not isinstance(data, dict) or set(data) - extra != {"order", "blocks"}:
         raise ValueError("invalid change")
     order, raw_blocks, gone = data["order"], data["blocks"], data.get("gone")
     if gone is not None and not (isinstance(gone, list) and all(isinstance(i, str) for i in gone)):
@@ -236,35 +259,40 @@ def _new_ids(
 
 
 def merge(
-    items: tuple[Block, ...], data: Any, sources: Collection[str] = (), removed: Removed | None = None
+    items: tuple[Block, ...],
+    data: Any,
+    sources: Collection[str] = (),
+    removed: Removed | None = None,
+    copying: bool = False,
 ) -> tuple[Block, ...]:
     """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError.
     `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them.
-    `removed` holds what the page may bring back."""
+    `removed` holds what the page may bring back. `copying`: the app copies views (`on_copy_view`)."""
     held = {b.id: b for b in items}
     known = (removed.blocks if removed else {}) | held
     if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
         whole = clean_blocks(data)
-        _check(known, list(whole), sources, whole)
+        _check(known, list(whole), sources, whole, {})
         return whole
-    order, raw_blocks, gone = _envelope(data)
+    order, raw_blocks, gone = _envelope(data, {"gone", "copies"} if copying else {"gone"})
+    copies = _copies(data)
     if gone is not None:
         order, raw_blocks = _late(items, order, raw_blocks, gone)
     sent = _delta(held, raw_blocks)
     ids = _new_ids(items, held, sent, order)
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
     check_tree({b.id: b for b in out})
-    _check(known, list(sent.values()), sources, out)
+    _check(known, list(sent.values()), sources, out, copies)
     return out
 
 
 def page_cleaner(
-    items: tuple[Block, ...], sources: Collection[str] = (), removed: Removed | None = None
+    items: tuple[Block, ...], sources: Collection[str] = (), removed: Removed | None = None, copying: bool = False
 ) -> Callable[[Any], tuple[Block, ...]]:
     """Validates what the page sends on `change`: the whole document as `items` would be after the event."""
 
     def clean(data: Any) -> tuple[Block, ...]:
-        new = merge(items, data, sources, removed)
+        new = merge(items, data, sources, removed, copying)
         if removed:
             removed.take(new)
         return new

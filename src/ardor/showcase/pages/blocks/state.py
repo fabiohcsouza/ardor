@@ -30,6 +30,7 @@ class BlocksState(State):
     root: str | None = None
     report: tuple[Block, ...] = REPORT
     charts_made: int = 2
+    copied: str = ""
     review: tuple[Block, ...] = REVIEW
     quotes_made: int = 0
     synced: tuple[Block, ...] = SYNCED
@@ -98,6 +99,10 @@ class BlocksState(State):
         here = self.report[at]
         chart = Block(f"chart{self.charts_made}", "view", parent=here.parent, col=here.col)
         self.report = (*self.report[: at + 1], chart, *self.report[at + 1 :])
+
+    def copy_chart(self, block_id: str, new_id: str) -> None:
+        """A chart was duplicated or pasted: the app would copy its data here."""
+        self.copied = f"{block_id} to {new_id}"
 
     def move_to_top(self, block_id: str, key: str) -> None:
         """The app's entry of the block menu; the stable sort keeps the others in order."""

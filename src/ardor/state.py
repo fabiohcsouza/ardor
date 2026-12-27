@@ -66,6 +66,17 @@ def _frozen_message(obj: object, name: str) -> str:
     )
 
 
+def _own(default: Field | State) -> Field | State:
+    """A copy of a default for one instance: a handler and a binding find a `Field` and a sub-state by identity, so
+    two list items must not share theirs."""
+    clone = copy.copy(default)
+    if isinstance(clone, State):
+        for name, value in clone.__dict__.items():
+            if isinstance(value, (Field, State)):
+                clone.__dict__[name] = _own(value)
+    return clone
+
+
 _RESERVED = frozenset({"draft", "freeze", "snapshot", "set", "is_frozen"})
 
 
@@ -92,9 +103,8 @@ class State:
     def __post_init__(self) -> None:
         for f in dataclasses.fields(self):
             value = self.__dict__[f.name]
-            if isinstance(value, Field) and value is f.default:
-                # each instance gets its own Field: binding by identity must not mix up two fields
-                self.__dict__[f.name] = Field(value.value)
+            if isinstance(value, (Field, State)) and value is f.default:
+                self.__dict__[f.name] = _own(value)
         self.__dict__["_frozen"] = True
 
     @property

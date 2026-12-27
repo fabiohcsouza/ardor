@@ -64,7 +64,7 @@ function blocksDeltaNow(el) {
     if (!patches.has(b.id)) data.blocks.push(patch);
     for (const key of el._ahead.get(b.id)) patch[key] = b[key];
   }
-  return data.order || data.blocks.length ? data : null;
+  return data.order || data.blocks.length ? blocksViewSources(el, data) : null;
 }
 
 /** Marks the fields of a change as told. */

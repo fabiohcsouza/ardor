@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from ..state import State, field_names, find_path, read_path, write_path
-from ..tree import UNSET, Args, Callback
+from ..state import State, field_names, find_path, read_path, walk, write_path
+from ..tree import UNSET, Args, Around, Callback
 
 if TYPE_CHECKING:
     from .session import Session
@@ -60,6 +60,48 @@ def _attach(draft: State, path: tuple[str | int, ...], target: State) -> None:
     node.__dict__[str(path[-1])] = target
 
 
+type _Lists = tuple[tuple[int, tuple[Any, ...]], ...]  # (index of the item, items)
+
+
+def _lists_on(draft: State, path: tuple[str | int, ...]) -> _Lists:
+    """Each list the path goes through, with the place of the path's item in it."""
+    return tuple((step, read_path(draft, path[:at])) for at, step in enumerate(path) if isinstance(step, int))
+
+
+def _fields(path: tuple[str | int, ...]) -> list[str]:
+    return [step for step in path if isinstance(step, str)]
+
+
+def _in_place(draft: State, path: tuple[str | int, ...], last: State, lists: _Lists) -> bool:
+    """Whether what is at `path` counts as `last`, made anew: each list kept its size and no neighbour moved there."""
+    if not lists:  # the item moved to a field of its own: another object there is another item
+        return False
+    try:
+        now, item = _lists_on(draft, path), read_path(draft, path)
+    except IndexError, KeyError, AttributeError:
+        return False
+    return type(item) is type(last) and all(
+        len(items) == len(before) and not any(items[at] is b for i, b in enumerate(before) if i != at)
+        for (at, before), (_, items) in zip(lists, now, strict=True)
+    )
+
+
+def _find_again(draft: State, path: tuple[str | int, ...], last: State, lists: _Lists) -> tuple[str | int, ...]:
+    """Where `last`, a state inside `lists`, is now, after others wrote; or raise. The same object in the same list
+    comes first, then what is in its place, then the same object in another field (which may be an older copy the app
+    keeps). A list whose items were all made anew is known by place alone."""
+    found = [p for p, value in walk(draft) if value is last]
+    if path in found:
+        return path
+    if same := [p for p in found if _fields(p) == _fields(path)]:
+        return same[0]
+    if _in_place(draft, path, last, lists):
+        return path
+    if found:
+        return found[0]
+    raise LookupError(f"{type(last).__name__}: the handler's item is no longer in the state")
+
+
 @dataclass(eq=False)
 class _ItemLink:
     """Async handler of a list item (tuple): the item's draft, where it is and the last committed version.
@@ -71,32 +113,27 @@ class _ItemLink:
     path: tuple[str | int, ...]
     target: State
     last: State
-    size: int  # of the list the item is in
+    lists: _Lists  # the ones the item is in, as they were at `path`
 
     def follow(self, draft: State) -> None:
         """After the `await`: find the item again, or raise if it left the list."""
-        if (path := find_path(draft, self.last)) is not None:
-            self.path = path
-            return
-        try:  # replaced by another event: what is in the same place counts, if the list kept its size
-            items, item = read_path(draft, self.path[:-1]), read_path(draft, self.path)
-        except IndexError, KeyError, AttributeError:
-            items, item = (), None
-        if len(items) != self.size or type(item) is not type(self.last):
-            raise LookupError(f"{type(self.last).__name__}: the async handler's item is no longer in the state")
-        _rebase_into(self.target, item)
-        self.last = item
+        self.path = _find_again(draft, self.path, self.last, self.lists)
+        if (item := read_path(draft, self.path)) is not self.last:  # replaced by another event
+            _rebase_into(self.target, item)
+            self.last = item
+        self.lists = _lists_on(draft, self.path)
 
 
 class Calls:
     """The `Session` part that calls a handler on the right piece of the draft."""
 
-    def _target(self: Session, fn: Callable[..., Any], draft: State) -> tuple[State, tuple[str | int, ...]]:
-        """The state the handler runs on: the root, its class's sub-state, or the instance of `item.toggle`."""
+    def _path(self: Session, fn: Callable[..., Any], draft: State) -> tuple[str | int, ...]:
+        """Where the state the handler runs on is: the root, its class's sub-state, or the instance of
+        `item.toggle`."""
         instance = getattr(fn, "__self__", None)
         if isinstance(instance, State):
             if instance is self.state:
-                return draft, ()
+                return ()
             path = find_path(draft, instance)  # by identity: the exact item of that list row
             if path is None:
                 raise LookupError(
@@ -111,17 +148,40 @@ class Calls:
         else:
             owner = _owner(fn)
             if owner is None or isinstance(draft, owner):
-                return draft, ()
+                return ()
             path = find_path(draft, owner)
             if path is None:
                 raise LookupError(f"{getattr(fn, '__qualname__', fn)}: there is no {owner.__name__} in the app state")
-        return read_path(draft, path).draft(), path
+        return path
 
     def _call(self: Session, callback: Callback, data: Any, draft: State) -> Any:
-        fn = getattr(callback.fn, "__func__", callback.fn)
-        target, path = self._target(callback.fn, draft)
-        args = [] if callback.value is UNSET else [callback.value]
+        path = self._path(callback.fn, draft)
         cleaned = data if data is UNSET or callback.clean is None else callback.clean(data)
+        if not isinstance(cleaned, Around):
+            return self._run_at(path, callback, cleaned, draft)
+
+        item, lists = read_path(draft, path), _lists_on(draft, path)
+
+        def call(fn: Callable[..., Any], times: list[tuple[Any, ...]]) -> None:
+            where = self._path(fn, draft)  # once: the first run replaces a list item, which is found by identity
+            for args in times:
+                if inspect.iscoroutine(result := self._run_at(where, Callback(fn), Args(args), draft)):
+                    result.close()
+                    self.items.pop(id(draft), None)
+                    raise TypeError(f"{getattr(fn, '__qualname__', fn)}: a plain function, not async")
+                if isinstance(result, State):  # the root handler that returns `s.set(...)`
+                    _rebase_into(draft, result)
+
+        def then(value: Any) -> Any:  # `call` may have moved the item
+            where = _find_again(draft, path, item, lists) if lists else path
+            return self._run_at(where, callback, value, draft)
+
+        return cleaned.run(call, then)
+
+    def _run_at(self: Session, path: tuple[str | int, ...], callback: Callback, cleaned: Any, draft: State) -> Any:
+        fn = getattr(callback.fn, "__func__", callback.fn)
+        target = read_path(draft, path).draft() if path else draft
+        args = [] if callback.value is UNSET else [callback.value]
         several = isinstance(cleaned, Args)  # the event has all these values: `desc=False` gets its own too
         if cleaned is not UNSET:
             args.extend(cleaned if several else [cleaned])
@@ -129,9 +189,8 @@ class Calls:
         if not path:
             return result
         if inspect.iscoroutine(result):
-            if any(isinstance(step, int) for step in path):
-                items = read_path(draft, path[:-1])
-                self.items[id(draft)] = _ItemLink(path, target, read_path(draft, path), len(items))
+            if lists := _lists_on(draft, path):
+                self.items[id(draft)] = _ItemLink(path, target, read_path(draft, path), lists)
             else:
                 _attach(draft, path, target)  # the sub-state stays in the root draft: each await commits there
             return result

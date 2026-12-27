@@ -72,6 +72,19 @@ class Args(tuple[Any, ...]):
     """What a `clean` returns when the handler takes several arguments after the state instead of one."""
 
 
+class Around:
+    """What a `clean` returns when another handler of the app runs with the one of the event, in the same draft: one
+    render, and nothing is applied if either raises. Before an `async` one, what the other wrote is saved first.
+
+    `run(call, then)`: `call(fn, [args, ...])` runs `fn` on its own piece of the state, once for each `args`;
+    `then(value)` runs the handler of the event and gives its result."""
+
+    __slots__ = ("run",)
+
+    def __init__(self, run: Callable[[Callable[..., None], Callable[[Any], Any]], Any]) -> None:
+        self.run = run
+
+
 class Node:
     """A tree node. Subclasses define `kind` (the component name in the renderer)."""
 

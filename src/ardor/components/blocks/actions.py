@@ -3,6 +3,7 @@ selected text. What the page sends back is checked here against the document and
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable
 from functools import partial
 from typing import Any
@@ -14,6 +15,7 @@ from .model import NO_INLINE, Block
 
 type Handler = Callable[..., Any]
 type Keys = set[int | str]
+type EachBlock = Callable[[Block], Iterable[MenuItem]]
 
 _WANTS = {  # what each handler gets after the state
     "actions": "(block_id, key)",
@@ -87,16 +89,58 @@ def clean_text(items: tuple[Block, ...], keys: Keys, data: object) -> Args:
 _CLEAN = {"actions": clean_one, "slash": clean_one, "group_actions": clean_group, "text_actions": clean_text}
 
 
+def _enabled(entries: tuple[MenuItem, ...]) -> Keys:
+    return {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
+
+
+def clean_each(items: tuple[Block, ...], keys: dict[str, Keys], data: object) -> Args:
+    """`[block id, key]` when each block has its own entries: an enabled one of that block."""
+    block_id, tag = _fields(data, 2)
+    found = _block(block_id, items).id
+    return Args((found, _key(tag, keys.get(found, set()))))
+
+
 class AppEntries:
-    """The entries of each place (`name -> (items, handler)`), as props of the editor and as its events."""
+    """The entries of each place (`name -> (items, handler)`), as props of the editor and as its events. `actions` may
+    be a function of the block."""
 
-    def __init__(self, **places: tuple[Iterable[MenuItem] | None, Handler | None]) -> None:
+    def __init__(
+        self,
+        actions: tuple[Iterable[MenuItem] | EachBlock | None, Handler | None],
+        **places: tuple[Iterable[MenuItem] | None, Handler | None],
+    ) -> None:
+        raw, self._on_each = actions
+        self._each: EachBlock | None = None
+        if raw is None or isinstance(raw, Iterable):
+            places = {"actions": (raw, self._on_each), **places}
+        elif self._on_each is None:
+            raise ValueError("BlockEditor: actions needs on_action")
+        else:
+            self._each = raw
         self._places = {name: (_entries(raw, name, on), on) for name, (raw, on) in places.items()}
+        self._keys: dict[str, Keys] = {}  # block id -> its enabled entries, from the function
 
-    def props(self) -> dict[str, list[dict[str, Any]] | None]:
-        return {name: _menu_data(entries) or None for name, (entries, _) in self._places.items()}
+    def props(self, items: tuple[Block, ...]) -> dict[str, Any]:
+        out: dict[str, Any] = {name: _menu_data(entries) or None for name, (entries, _) in self._places.items()}
+        return out | (self._each_props(self._each, items) if self._each else {})
+
+    def _each_props(self, each: EachBlock, items: tuple[Block, ...]) -> dict[str, Any]:
+        """The distinct lists once (`actions_lists`) and, by block id, the one it has (`actions_of`)."""
+        lists: list[list[dict[str, Any]]] = []
+        seen: dict[str, int] = {}
+        of: dict[str, int] = {}
+        for block in items:
+            if not (entries := _entries(each(block), "actions", self._on_each)):
+                continue
+            data = _menu_data(entries)
+            of[block.id] = seen.setdefault(json.dumps(data), len(lists))
+            if of[block.id] == len(lists):
+                lists.append(data)
+            self._keys[block.id] = _enabled(entries)
+        return {"actions_lists": lists or None, "actions_of": of or None}
 
     def listen(self, node: Node, items: tuple[Block, ...]) -> None:
+        if self._each:
+            node.on("action", self._on_each, clean=partial(clean_each, items, self._keys))
         for name, (entries, handler) in self._places.items():
-            keys = {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
-            node.on(name.removesuffix("s"), handler, clean=partial(_CLEAN[name], items, keys))
+            node.on(name.removesuffix("s"), handler, clean=partial(_CLEAN[name], items, _enabled(entries)))

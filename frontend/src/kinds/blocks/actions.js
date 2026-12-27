@@ -20,7 +20,7 @@ function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
   const items = [[BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)]];
-  if (list.some((b) => b.type !== "view"))
+  if (blocksViewCopyable(el, list).length)
     items.unshift([BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)]);
   const [only, ...more] = blocksSelRoots(el);
   if (only && !more.length && only.type !== "synced" && only.type !== "view")
@@ -35,15 +35,22 @@ function blocksActionItems(el) {
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
       items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
-  const { actions, group_actions } = el._node.p;
+  const { group_actions } = el._node.p;
   const [name, entries, target] = more.length
     ? ["group_action", group_actions, list.map((b) => b.id)]
-    : ["action", only && actions, only?.id];
+    : ["action", only && blocksActionsOf(el, only), only?.id];
   for (const a of entries || []) {
     const run = a.disabled ? null : () => blocksTell(el, name, [target, a.i]);
     items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
   }
   return items;
+}
+
+/** The app's entries for block `b`: the same for all (`actions`), or its own list (`actions_of`: id -> the index in
+ *  `actions_lists`); a block Python has not seen has none. */
+function blocksActionsOf(el, b) {
+  const { actions, actions_lists, actions_of } = el._node.p;
+  return actions || actions_lists?.[actions_of?.[b.id]];
 }
 
 /** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */

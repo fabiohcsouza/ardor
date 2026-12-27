@@ -32,6 +32,10 @@ from ardor import (
     Row,
     State,
     Text,
+    Workspace,
+    WorkspaceLayout,
+    WorkspacePane,
+    WorkspaceTab,
     block_goto,
     blocks_to_markdown,
 )
@@ -1721,7 +1725,156 @@ def undo_a_view(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Charts(State):
+    doc: tuple[Block, ...] = (
+        Block("a", "paragraph", "before"),
+        Block("v", "view"),
+        Block("b", "paragraph", "after"),
+    )
+    copied: tuple[str, ...] = ()
+
+    def edited(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+    def copy(self, block_id: str, new_id: str) -> None:
+        time.sleep(0.3)  # what the user does meanwhile goes in changes that still name the copy
+        self.copied = (*self.copied, f"{block_id}>{new_id}")
+
+    def other(self) -> None:
+        self.doc = (Block("z", "paragraph", "another document"), Block("w", "view"))
+
+
+def chart_entries(block: Block) -> list[MenuItem]:
+    return [] if block.type == "view" else [MenuItem(f"About {block.text}", key="about")]
+
+
+def charts_view(s: Charts):
+    yield BlockEditor(
+        s.doc,
+        *(Text(f"chart {b.id}", key=b.id) for b in s.doc if b.type == "view"),
+        on_change=Charts.edited,
+        on_copy_view=Charts.copy,
+        actions=chart_entries,
+        on_action=lambda s, block_id, key: None,
+        key="ed",
+    )
+    yield Text(",".join(s.copied), key="copied")
+    yield Text(",".join(b.id for b in s.doc), key="ids")
+    yield Button("Other", on_click=Charts.other, key="other")
+
+
+def charts_app() -> App[Any]:
+    return App(Charts(), charts_view)
+
+
+CHARTS = """
+window.said = (name) => document.querySelector(`[data-key=${name}]`).textContent;
+window.views = () => [...document.querySelectorAll('.ui-block[data-type=view]')]
+  .map((d) => [d.dataset.id, d.querySelector('.ui-block-view').textContent]);
+window.mine = () => views().every(([id, text]) => text === `chart ${id}`);
+window.calls = () => said('copied').split(',').filter(Boolean);
+window.same = () => said('ids') === ids().join();
+window.entries = () => [...document.querySelectorAll('.ui-block-actions .ui-menu-text')].map((e) => e.textContent);
+window.z = (shift) => key(ed(), 'z', {ctrlKey: true, shiftKey: shift});
+true
+"""
+
+
+def settled(page: Page, views: int, calls: int) -> None:
+    """The page has `views` view blocks, each with its component, Python agrees and made `calls` copies."""
+    page.until(f"views().length === {views} && mine() && same() && calls().length === {calls}")
+
+
+def copy_views(page: Page) -> dict[str, Any]:
+    """Duplicate (Ctrl+D and menu), copy, cut, paste, undo and redo of view blocks, each copy made once by the app."""
+    page.js(HELPERS)
+    page.js(CHARTS)
+    editor = page.js("window.first = ed(); true")
+    # Ctrl+D, and typing while the app is busy with it
+    page.js("blocksSelPick(ed(), 'v'); key(ed(), 'd', {ctrlKey: true}); true")
+    page.js("const t = txt('a'); t.textContent = 'typed'; t.dispatchEvent(new Event('input', {bubbles: true})); true")
+    page.js("blocksFlush(ed()); true")
+    settled(page, 2, 1)
+    assert page.js("ids()[2] === views()[1][0] && txt('a').textContent === 'typed'")
+    assert page.js("calls()[0] === `v>${views()[1][0]}`")
+    page.js("z(); z(); true")  # the typing, then the duplicate
+    page.until("views().length === 1 && same()")
+    page.js("z(true); z(true); true")
+    settled(page, 2, 1)
+    # the menu, a view and a paragraph together
+    page.js("blocksSelSet(ed(), ['v', 'b']); key(ed(), '/', {ctrlKey: true}); menu('Duplicate'); true")
+    settled(page, 3, 2)
+    # copy and paste
+    page.js("blocksSelPick(ed(), 'v'); window.kept = clip('copy').getData(MIME); paste(ed(), {[MIME]: kept}); true")
+    settled(page, 4, 3)
+    # cut and paste: the source left the document
+    page.js("blocksSelPick(ed(), 'v'); window.cut = clip('cut').getData(MIME); true")
+    page.until("views().length === 3 && !ids().includes('v') && same()")
+    page.js("blocksSelPick(ed(), 'a'); paste(ed(), {[MIME]: cut}); true")
+    settled(page, 4, 4)
+    assert page.js("calls()[3].startsWith('v>')")
+    # the entries are by block, and follow it, with no rebuild of the editor
+    page.js("blocksSelPick(ed(), 'a'); key(ed(), '/', {ctrlKey: true}); true")
+    assert page.js("entries().includes('About typed') && !entries().includes('About after')")
+    page.js("key(ed(), 'Escape'); blocksSelPick(ed(), views()[0][0]); key(ed(), '/', {ctrlKey: true}); true")
+    assert page.js("!entries().some((e) => e.startsWith('About'))")
+    assert page.js("key(ed(), 'Escape'); ed() === first"), editor
+    # another document: the view of the old one is left out
+    page.js("document.querySelector('[data-key=other]').click(); true")
+    page.until("ids().join() === 'z,w'")
+    page.js("blocksSelPick(ed(), 'z'); paste(ed(), {[MIME]: cut}); true")
+    page.until("ed()._live.textContent === UI.t('blocks.view_no_copy')")
+    assert page.js("ids().join() === 'z,w' && calls().length === 4")
+    return {}
+
+
+class Start(State):
+    layout: WorkspaceLayout = WorkspaceLayout(None)
+
+    def change(self, layout: WorkspaceLayout) -> None:
+        self.layout = layout
+
+    def start(self) -> None:
+        self.layout = WorkspaceLayout(WorkspacePane(("a",), "a"))
+
+
+def start_view(s: Start):
+    yield Workspace(
+        s.layout,
+        Text("the document", key="a"),
+        tabs=(WorkspaceTab("a", "A"),),
+        on_change=Start.change,
+        empty=Button("Start", on_click=Start.start, key="start"),
+        height=60,
+        width="100%",
+    )
+
+
+def start_app() -> App[Any]:
+    return App(Start(), start_view)
+
+
+def workspace_empty(page: Page) -> dict[str, Any]:
+    """The component of `empty=` sits in the middle, leaves when a document opens and comes back when it closes."""
+    centred = """(() => {
+      const a = document.querySelector('.ui-workspace').getBoundingClientRect();
+      const b = document.querySelector('[data-key=start]').getBoundingClientRect();
+      const off = (x, w) => Math.abs(a[x] + a[w] / 2 - b[x] - b[w] / 2);
+      return off('x', 'width') < 2 && off('y', 'height') < 2;
+    })()"""
+    for _ in range(2):
+        page.until("document.querySelector('[data-key=start]') && !document.querySelector('.ui-ws-pane')")
+        assert page.js(centred)
+        page.js("document.querySelector('[data-key=start]').click(); true")
+        page.until("document.querySelector('.ui-ws-doc') && !document.querySelector('.ui-ws-empty')")
+        page.js("document.querySelector('.ui-ws-mark').click(); true")
+    page.until("document.querySelector('[data-key=start]')")
+    return {}
+
+
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
+    "copy-views": copy_views,
+    "workspace-empty": workspace_empty,
     "ctrl-k": ctrl_k_stays_in_the_editor,
     "app-key-wins": app_key_wins_in_the_editor,
     "markdown-mirror": markdown_mirror,
@@ -1782,6 +1935,8 @@ def run_scenario(name: str) -> dict[str, Any]:
             transport.close()
 
     apps = {
+        "copy-views": charts_app,
+        "workspace-empty": start_app,
         "ctrl-k": both_app,
         "cut-keeps-addresses": held_app,
         "app-key-wins": pressed_app,

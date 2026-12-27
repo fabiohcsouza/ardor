@@ -18,6 +18,7 @@ function blocksClone(el, list, where) {
     used.add(id);
     fresh.set(b.id, id);
   }
+  for (const b of list) if (b.type === "view") el._undo.copies.set(fresh.get(b.id), b.id);
   const made = list.map((b) => {
     const inside = fresh.has(b.parent);
     const spot = inside || !where ? b : where;
@@ -57,7 +58,7 @@ function blocksSelDelete(el) {
 
 function blocksSelDuplicate(el) {
   const all = blocksSelList(el);
-  const list = all.filter((b) => b.type !== "view"); // a view has one component: it is not copied
+  const list = blocksViewCopyable(el, all);
   if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
   if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);

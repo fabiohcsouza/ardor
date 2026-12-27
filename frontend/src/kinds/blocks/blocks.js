@@ -88,6 +88,7 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop.startsWith("actions")) return true; // read when the block menu opens
     if (prop === "media") {
       blocksPointMedia(el);
       return true;

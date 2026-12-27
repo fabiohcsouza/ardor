@@ -2,6 +2,28 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Added:
+
+- `BlockEditor(on_copy_view=)`: `view` blocks can be duplicated, copied, cut and pasted. The handler
+  `(state, block_id, new_id)` copies the data of the component before `on_change` runs.
+- `BlockEditor(actions=)` also takes a function `(block) -> [MenuItem, ...]`, for entries that differ per block.
+- `Workspace(empty=)` also takes a component, shown while no document is open.
+
+Fixed:
+
+- Markdown with hundreds of lists inside lists renders. It ended the view with a `RecursionError`; past 32 levels the
+  text goes in one paragraph.
+- An `async def` handler of a state inside a list item runs. It ended in an error before its first line.
+- Each instance has its own copy of a sub-state declared as a default (`clock: Clock = Clock()`). Two list items shared
+  one, and a handler of the second changed the first.
+- An `async def` handler of a list item stops with an error when its item left the list and the next one moved into its
+  place. It went on in that one.
+- An `async def` handler of a list item keeps to its item when another event reorders the list, or changes the item,
+  while the handler runs between two `await`s. It wrote over the item in the old place.
+- What a function writes before it returns a coroutine is kept.
+
 ## 0.0.61 (2026-12-26)
 
 Added:

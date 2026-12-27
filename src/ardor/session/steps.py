@@ -8,8 +8,8 @@ from collections.abc import Callable, Coroutine, Generator
 from typing import TYPE_CHECKING, Any
 
 from ..effects.effects import Effects, _current
-from ..state import State, field_names, write_path
-from .call import _rebase_into
+from ..state import State, field_names, read_path, write_path
+from .call import _find_again, _lists_on, _rebase_into
 
 if TYPE_CHECKING:
     from .session import Session
@@ -70,9 +70,13 @@ class Async:
     def _commit_draft(self: Session, draft: State, effects: Effects) -> None:
         if (base := self.bases.get(id(draft))) is not None and type(base) is type(self.state):
             _keep_others(draft, base, self.state)
-        if link := self.items.get(id(draft)):
+        if link := self.items.get(id(draft)):  # another event may have moved or changed the item since the await
+            link.path = _find_again(draft, link.path, link.last, link.lists)
+            if (now := read_path(draft, link.path)) is not link.last:
+                _keep_others(link.target, link.last, now)
             link.last = link.target.snapshot()
             write_path(draft, link.path, link.last)
+            link.lists = _lists_on(draft, link.path)
         self._commit(draft.snapshot(), effects)
 
     def _rebase(self: Session, draft: State) -> None:

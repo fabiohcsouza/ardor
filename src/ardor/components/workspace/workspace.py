@@ -75,6 +75,12 @@ class _Doc(Node):
     kind = "workspace-doc"
 
 
+class _Empty(Node):
+    """The component of `Workspace(empty=)`, filling the workspace while no document is open."""
+
+    kind = "workspace-empty"
+
+
 class _Build(NamedTuple):
     docs: dict[str, Node]
     meta: dict[str, WorkspaceTab]
@@ -95,6 +101,13 @@ def _pane_docs(pane: WorkspacePane, ctx: _Build) -> list[Node]:
         if doc == pane.active or (ctx.keep if keep is None else keep):
             out.append(_Doc(child, key=f"doc-{doc}", active=doc == pane.active))
     return out
+
+
+def _empty(empty: str | Node | None) -> tuple[list[Node], str | None]:
+    """What `empty=` shows: a component, as the only child, or a text."""
+    if isinstance(empty, Node):
+        return [_Empty(empty, key="empty")], None
+    return [], pick(empty, "workspace.empty")
 
 
 def _build(node: WorkspaceNode, path: tuple[int, ...], ctx: _Build) -> Node:
@@ -160,6 +173,8 @@ class Workspace(Node):
     `on_new(state, pane)` draws a "+" button after the last tab of each pane; `pane` is the number of the pane in
     reading order, as `open_doc(layout, doc_id, pane)` takes it. Without it there is no button.
     `open_doc`, `close_doc` and `split` give the new layout for buttons and menus of your own.
+    `empty=` is what shows while no document is open: a text, or a component (buttons, a list of recent files) that
+    fills the workspace, centred, and is only in the tree then.
     `variant="flush"` drops the border and the radius (default "card"); `tab_height=` (px, or a CSS length like
     `"2rem"`) sets the tab strip's height, 2.25rem by default.
     """
@@ -173,7 +188,7 @@ class Workspace(Node):
         tabs: Iterable[WorkspaceTab] = (),
         on_change: Handler | None = None,
         on_new: Handler | None = None,
-        empty: str | None = None,
+        empty: str | Node | None = None,
         label: str | None = None,
         keep_alive: bool = False,
         variant: Literal["card", "flush"] = "card",
@@ -191,7 +206,8 @@ class Workspace(Node):
             docs[str(child.key)] = child
         pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
 
-        label, empty = pick(label, "workspace.label"), pick(empty, "workspace.empty")
+        label = pick(label, "workspace.label")
+        start, text = _empty(empty)
         ctx = _Build(
             docs,
             meta,
@@ -201,9 +217,9 @@ class Workspace(Node):
             pick(None, "workspace.new_tab") if on_new else None,
         )
         super().__init__(
-            *([_build(layout.root, (), ctx)] if layout.root is not None else []),
+            *([_build(layout.root, (), ctx)] if layout.root is not None else start),
             layout={"root": to_wire(layout.root)},
-            empty=empty,
+            empty=text,
             label=label,
             variant=variant,
             tab_height=_css_length(tab_height, "Workspace: tab_height"),

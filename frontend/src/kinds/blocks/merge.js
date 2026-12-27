@@ -72,6 +72,7 @@ function blocksAdopt(el, value) {
   const typed = blocksTyped(el);
   const incoming = blocksFrom(value);
   el._base = blocksBaseOf(incoming); // the next change is told against it
+  for (const b of incoming) el._undo.copies.delete(b.id); // Python has it: an undo and redo copies nothing again
   const key = blocksKey(incoming);
   const at = el._inflight.indexOf(key);
   if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
@@ -85,6 +86,7 @@ function blocksAdopt(el, value) {
   if (blocksKey(next) !== blocksKey(el._blocks)) {
     el._inflight = [];
     el._sent = typed ? null : blocksKey(next);
+    blocksViewForget(el, incoming);
     blocksUndoOver(el, incoming, next);
     blocksSync(el);
   }
