@@ -45,17 +45,27 @@ function blocksViewPlace(el) {
 /** The blocks of `list` this editor may copy: a view only when the app copies what is behind it. */
 const blocksViewCopyable = (el, list) => (el._node.p.copies_views ? list : list.filter((b) => b.type !== "view"));
 
-/** May the view `id`, from a clipboard written by the document `doc`, be pasted? Only one of this document: it is in
- *  it, or it was copied or cut from it (Python then has it among the removed ones). */
+/** May the view `id`, from a clipboard written by the document `doc`, be pasted? One of this document: it is in it,
+ *  or it was copied or cut from it (Python then has it among the removed ones). From another editor of this app: only with
+ *  `pastes_views` (the app has `on_paste_view`). */
 function blocksViewKnown(el, doc, id) {
-  if (!el._node.p.copies_views || doc !== el._undo.doc) return false;
-  return el._undo.views.has(id) || el._blocks.some((b) => b.id === id && b.type === "view");
+  if (!el._node.p.copies_views) return false;
+  if (doc === el._undo.doc) return el._undo.views.has(id) || el._blocks.some((b) => b.id === id && b.type === "view");
+  return !!el._node.p.pastes_views;
 }
 
 /** Adds to a change the source of each new view in it (`copies`: new id -> source id). */
 function blocksViewSources(el, data) {
   const fresh = data.blocks.filter((p) => el._undo.copies.has(p.id) && !el._base.by.has(p.id));
   if (fresh.length) data.copies = Object.fromEntries(fresh.map((p) => [p.id, el._undo.copies.get(p.id)]));
+  return data;
+}
+
+/** Adds to a change the source key of each pasted view from another editor (`pastes`: new id -> source key). */
+function blocksViewPastes(el, data) {
+  if (!el._undo.pastes || !el._undo.pastes.size) return data;
+  const fresh = data.blocks.filter((p) => el._undo.pastes.has(p.id) && !el._base.by.has(p.id));
+  if (fresh.length) data.pastes = Object.fromEntries(fresh.map((p) => [p.id, el._undo.pastes.get(p.id)]));
   return data;
 }
 
@@ -81,6 +91,7 @@ UI.blocksView = {
   blocksViewCopyable,
   blocksViewKnown,
   blocksViewSources,
+  blocksViewPastes,
   blocksViewForget,
   blocksInView,
 };

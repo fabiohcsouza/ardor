@@ -150,6 +150,7 @@ PT: dict[str, Label] = {
     "blocks.undone": "Desfeito.",
     "blocks.view_label": "Visualização incorporada (Delete a remove)",
     "blocks.view_no_copy": "Uma visualização incorporada não pode ser copiada.",
+    "blocks.view_other_editor": "Uma visualização incorporada de outro editor não pode ser colada aqui.",
     "blocks.what_file": "arquivo",
     "blocks.what_link": "link",
     # ---- board

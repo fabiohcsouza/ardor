@@ -17,6 +17,7 @@ const blocksUndoNew = (el) => ({
   doc: Math.random().toString(36).slice(2), // names the document in the clipboard
   views: new Set(), // ids of the views copied or cut from it
   copies: new Map(), // new view id -> the one it copies, until Python has it
+  pastes: new Map(), // new view id -> the key of the editor it came from, until Python has it
 });
 const blocksUndoCopy = (b) => blocksFrom([b])[0];
 

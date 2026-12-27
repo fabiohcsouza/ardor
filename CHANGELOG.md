@@ -11,6 +11,12 @@ Changed:
 - The README is shorter: what ardor is, install, a first app, the link to the site, and the limits. The architecture is
   a guide on the site.
 
+Fixed:
+
+- `BlockEditor`: a `view` block cut in one editor is lost when pasted in another; see #97. The new `on_paste_view`
+  handler tells the app where it came from so it can copy the data or refuse. Without it, a cross-editor paste skips
+  the view with a visible notice, and the cut block stays in undo.
+
 ## 0.0.64 (2026-12-27)
 
 Added:

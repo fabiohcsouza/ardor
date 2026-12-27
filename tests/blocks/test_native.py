@@ -208,3 +208,19 @@ def test_a_view_is_duplicated_pasted_and_undone_and_the_app_copies_it_once():
 
 def test_the_component_of_an_empty_workspace_is_centred_and_comes_back():
     run("workspace-empty")
+
+
+def test_a_view_copied_from_one_editor_pastes_into_another_with_the_source_key():
+    run("paste-view")
+
+
+def test_a_view_cut_from_one_editor_is_gone_from_it_after_a_paste_into_another():
+    run("paste-view-cut")
+
+
+def test_undo_after_a_cross_editor_paste_brings_the_view_back_to_the_source_editor():
+    run("paste-view-undo")
+
+
+def test_without_on_paste_view_a_view_from_another_editor_is_skipped_and_a_toast_is_shown():
+    run("paste-view-refused")

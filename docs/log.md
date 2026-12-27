@@ -4,6 +4,12 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-27
 
+- Bug: a `view` block cut in one BlockEditor was lost when pasted in another (#97). The clipboard knew the source only
+  by the document id, and `blocksViewKnown` rejected any view from a different one. The fix: the clipboard carries the
+  editor's `key`; `blocksViewKnown` accepts views from the same app when `pastes_views` is set; Python's new
+  `on_paste_view` handler receives the source key, checks it and copies the data. Without the handler the JS skips the
+  view and shows a visible notice, and undo in the source editor brings it back. Tests in `test_paste_view.py`.
+
 - Did: notifications on Linux call libgio through `ctypes` (issue 28). Why: `gdbus` is a separate package, and PySide6
   cannot put a D-Bus `u` or `a{sv}` in a call.
 - Bug: GNOME sends the answer of a notification only to the connection that sent it, which was the `gdbus` process,

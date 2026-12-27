@@ -73,6 +73,7 @@ function blocksAdopt(el, value) {
   const incoming = blocksFrom(value);
   el._base = blocksBaseOf(incoming); // the next change is told against it
   for (const b of incoming) el._undo.copies.delete(b.id); // Python has it: an undo and redo copies nothing again
+  for (const b of incoming) el._undo.pastes?.delete(b.id); // Python has the paste key
   const key = blocksKey(incoming);
   const at = el._inflight.indexOf(key);
   if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
