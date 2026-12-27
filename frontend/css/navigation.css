@@ -48,7 +48,7 @@
     box-shadow: var(--shadow-sm);
   }
   :root.dark .ui-tab[aria-selected="true"] {
-    border-color: var(--input);
+    border-color: transparent;
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   /* the look of the active tab, above, would hide the focus ring */
@@ -113,6 +113,16 @@
   :root .ui-tabs.line .ui-tab[aria-selected="true"]:focus-visible {
     border-color: var(--ring);
     box-shadow: var(--ring-shadow);
+  }
+  /* icons: a compact strip of square tabs, the active one in the primary color */
+  .ui-tabs.icons .ui-tab {
+    flex: none;
+    min-width: 2rem;
+  }
+  .ui-tabs.icons .ui-tab[aria-selected="true"],
+  :root.dark .ui-tabs.icons .ui-tab[aria-selected="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
   .ui-tabs.line .ui-tab::after {
     content: "";
@@ -359,7 +369,8 @@
     gap: 0.25rem;
     width: fit-content; /* natural width without fixing the side: the parent's align (center, end) applies */
     padding: 0.25rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: calc(var(--radius) - 2px);
     background: var(--background);
   }
@@ -636,7 +647,7 @@
     width: 2rem;
     height: 2rem;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: 999px;
     background: var(--background);
     color: var(--foreground);

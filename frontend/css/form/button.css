@@ -58,9 +58,9 @@
     background: color-mix(in oklab, var(--secondary) 80%, transparent);
   }
   .ui-button.outline {
-    background: var(--background);
     color: var(--foreground);
-    border-color: var(--input);
+    border-color: transparent;
+    background: var(--control-fill);
   }
   /* in dark mode, like the fields (dark:bg-input/30); after the rule above, which would win by order */
   :where(:root.dark) .ui-button.outline {
@@ -74,6 +74,9 @@
   .ui-button.ghost:hover {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+  .ui-button.outline:hover {
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
   }
   .ui-button.destructive {
     background: var(--destructive);

@@ -46,6 +46,7 @@ class LayoutState(State):
     tab_inner: str = "profile"
     tab_line: str = "account"
     tab_vert: str = "general"
+    tab_side: str = "library"
     slide_auto: int = 0
     open_a: bool = True
     open_b: bool = False

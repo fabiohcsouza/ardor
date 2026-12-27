@@ -13,7 +13,7 @@ import sys
 import time
 import traceback
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from native_driver import Page
 
@@ -43,12 +43,14 @@ from ardor import (
     NavItem,
     Number,
     Select,
+    Shape,
     Sidebar,
     Slider,
     State,
     Switch,
     Tabs,
     Text,
+    Whiteboard,
 )
 from ardor.transport.native import NativeTransport, run_native
 
@@ -595,6 +597,31 @@ def graph_hubs(page: Page) -> dict[str, Any]:
     return {"far": far}
 
 
+class Panels(State):
+    look: Literal["default", "line", "icons"] = "icons"
+
+    def swap(self) -> None:
+        self.look = "line"
+
+
+def panels_view(s: Panels):
+    tabs = [("a", "Search", {"icon": "search"}), ("b", "Library", {"icon": "book-open"})]
+    yield Tabs(tabs=tabs, variant=s.look, key="tabs")  # no value: no tab is selected
+    yield Whiteboard([Shape("a", "rect", 0, 0, 10, 10, hidden=True)], key="hidden")
+    yield Whiteboard([], key="blank")
+    yield Button("swap", on_click=Panels.swap, key="swap")
+
+
+def icon_panels(page: Page) -> dict[str, Any]:
+    """Changing the variant keeps the focus on a tab; a board with only hidden shapes is not empty."""
+    hint = "document.querySelector('[data-key=%s] .ui-wb-empty').hidden"
+    assert [page.js(hint % "hidden"), page.js(hint % "blank")] == [True, False]
+    page.js("document.querySelector('[role=tab]').focus(); document.querySelector('[data-key=swap]').click(); true")
+    page.until("document.querySelector('.ui-tabs.line')", timeout=5)
+    assert page.js("document.activeElement.getAttribute('role')") == "tab"
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "refusing": lambda: App(Refusing(), refusing_view),
     "pieces": lambda: App(Refusing(), pieces_view),
@@ -607,6 +634,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "flush": lambda: App(Rail(), flush_view),
     "long-menu": lambda: App(Rail(), long_menu_view),
     "cells": lambda: App(Cells(), grid_view),
+    "panels": lambda: App(Panels(), panels_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
@@ -622,6 +650,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "key-capture": ("caps", key_capture),
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),
+    "icon-panels": ("panels", icon_panels),
     "long-menu": ("long-menu", long_menu),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }

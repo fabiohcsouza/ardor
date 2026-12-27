@@ -26,7 +26,8 @@
     position: relative;
     isolation: isolate; /* leaflet's internal z-index values do not go over dialogs and menus */
     min-height: 8rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
     background: var(--muted);
     color: var(--foreground);
@@ -43,7 +44,7 @@
     color: var(--foreground);
   }
   .ui-map .leaflet-bar {
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     box-shadow: none;
     overflow: hidden;
@@ -68,7 +69,7 @@
   .ui-map .leaflet-popup-content-wrapper {
     background: var(--popover);
     color: var(--popover-foreground);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius);
     box-shadow: none;
     font-size: 0.875rem;

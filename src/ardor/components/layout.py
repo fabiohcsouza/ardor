@@ -377,6 +377,14 @@ class Fit(Node):
         super().__init__(*(child for _, child in ordered), at=[float(width) for width, _ in ordered], **props)
 
 
+def _tab_entries(tabs: Iterable[Any], variant: str) -> list[list[Any]]:
+    """The tabs as the page takes them; `variant="icons"` shows no text, so each needs both icon and name."""
+    entries = [_tab_entry(tab) for tab in tabs]
+    if variant == "icons" and not all(e[1].strip() and "icon" in (e[2] if len(e) > 2 else ()) for e in entries):
+        raise ValueError("Tabs: variant 'icons' needs an icon and a label (its accessible name) on every tab")
+    return entries
+
+
 def _tab_entry(tab: Any) -> list[Any]:
     """`(id, label)`, `(id, label, {"icon":, "disabled":})` or `{"id":, "label":, "icon":, "disabled":}`."""
     if isinstance(tab, Mapping):
@@ -389,7 +397,7 @@ def _tab_entry(tab: Any) -> list[Any]:
         extra["icon"] = icon_svg(opts["icon"])
     if opts.get("disabled"):
         extra["disabled"] = True
-    return [str(tab_id), str(label), *([extra] if extra else [])]
+    return [str(tab_id), "" if label is None else str(label), *([extra] if extra else [])]
 
 
 def _enabled_ids(entries: list[list[Any]]) -> list[str]:
@@ -401,6 +409,8 @@ class Tabs(Node):
     body of the active tab.
 
     `Tabs(value=Dash.tab, tabs=[("overview", "Overview"), ("settings", "Settings", {"icon": "settings"})])`
+
+    `variant="icons"` shows only the icon of each tab, for a side panel; the label is its tooltip and accessible name.
     """
 
     kind = "tabs"
@@ -413,15 +423,15 @@ class Tabs(Node):
         on_change: Handler | None = None,
         label: str | None = None,
         orientation: Literal["horizontal", "vertical"] = "horizontal",
-        variant: Literal["default", "line"] = "default",
+        variant: Literal["default", "line", "icons"] = "default",
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
             raise ValueError("Tabs: orientation must be 'horizontal' or 'vertical'")
-        if variant not in ("default", "line"):
-            raise ValueError("Tabs: variant must be 'default' or 'line'")
+        if variant not in ("default", "line", "icons"):
+            raise ValueError("Tabs: variant must be 'default', 'line' or 'icons'")
         current, setter = bind(value, kind="Tabs")
-        entries = [_tab_entry(tab) for tab in tabs]
+        entries = _tab_entries(tabs, variant)
         enabled = _enabled_ids(entries)
         super().__init__(
             *children,

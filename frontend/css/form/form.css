@@ -24,11 +24,12 @@
     padding: 0;
   }
   .ui-color-input::-webkit-color-swatch {
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 4px);
   }
   .ui-otp {
     display: flex;
+    gap: 0.25rem;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
   }
@@ -36,21 +37,12 @@
     width: 2.25rem;
     height: 2.25rem;
     padding: 0;
-    border: 1px solid var(--input);
-    border-radius: 0;
-    background: transparent;
+    border: 1px solid transparent;
+    background: var(--control-fill);
+    border-radius: calc(var(--radius) - 2px);
     color: var(--foreground);
     font-size: var(--text-base);
     text-align: center;
-  }
-  .ui-otp-input:not(:first-child) {
-    margin-left: -1px;
-  }
-  .ui-otp-input:first-child {
-    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
-  }
-  .ui-otp-input:last-child {
-    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
   }
   .ui-otp-input:focus-visible {
     position: relative;

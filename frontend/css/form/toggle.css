@@ -48,9 +48,17 @@
     }
   }
   .ui-togglegroup > .ui-toggle {
-    border-color: var(--input);
+    border-color: transparent;
+    background: var(--control-fill);
     border-radius: 0;
     padding: 0 0.75rem;
+  }
+  .ui-togglegroup > .ui-toggle:hover {
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+  .ui-togglegroup > .ui-toggle[aria-pressed="true"] {
+    background: var(--mark-fill);
+    color: var(--foreground);
   }
   .ui-togglegroup > .ui-toggle:not(:first-child) {
     margin-left: -1px;

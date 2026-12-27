@@ -153,11 +153,16 @@ def _clean_handler(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
     return handler
 
 
+def _row(option: Any) -> list[Any]:
+    """A plain string is both the value and the label."""
+    return [option, option] if isinstance(option, str) else list(option)
+
+
 def _options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
     """Normalize `(value, label[, icon or "dot:<tone>"])` for the JS."""
     out: list[dict[str, Any]] = []
     for option in options:
-        value, label, *rest = option
+        value, label, *rest = _row(option)
         item: dict[str, Any] = {"value": value, "label": str(label)}
         if rest and rest[0]:
             # "dot:success" puts a status dot in place of the icon
