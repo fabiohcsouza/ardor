@@ -4,6 +4,11 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-27
 
+- Bug: a `view` block cut in one BlockEditor was lost when pasted in another (#97). The clipboard knew the source only
+  by the document id, and `blocksViewKnown` rejected any view from a different one. The fix: the clipboard carries the
+  editor's `key`; `blocksViewKnown` accepts views from the same app when `pastes_views` is set; Python's new
+  `on_paste_view` handler receives the source key, checks it and copies the data. Without the handler the JS skips the
+  view and shows a visible notice, and undo in the source editor brings it back. Tests in `test_paste_view.py`.
 - Did: notifications on Linux call libgio through `ctypes` (issue 28). Why: `gdbus` is a separate package, and PySide6
   cannot put a D-Bus `u` or `a{sv}` in a call.
 - Bug: GNOME sends the answer of a notification only to the connection that sent it, which was the `gdbus` process,
@@ -21,6 +26,15 @@ One entry per work session, newest first. What changed for users of the library 
   stay out.
 - Did: what Mesa's driver loads stays on the host, on top of AppImage's own list. Why: an older copy of `libxcb-dri3`
   in the package would be loaded in place of the one a newer driver expects.
+- Did: the documentation site is live at <https://fabiohcsouza.github.io/ardor/> (0.0.64). The `docs` workflow
+  publishes it from `master`.
+- Did: the README is shorter (456 to 134 lines) with the link to the site (issue 62). The architecture section moved to
+  `docs/guides/architecture.md`, in the Guides navigation.
+- Bug: the first CI run failed on Ubuntu in `tests/notify/test_bus.py` (Qt imported in a subprocess, and `uv sync`
+  installs PySide6 on Linux only) and on Windows in `tests/site/test_replay_native.py` (Qt is not installed there) → the
+  test job installs the Qt libraries on Ubuntu, and the site test skips when PySide6 is missing.
+- Did: the theme moved from the git tag v0.0.1 to `zensical-folio==0.0.4` from PyPI: no left line on the docstring
+  blocks of the reference, appearance panel, new footer and previous/next links.
 - Bug: the workflow ran `--smoke` and looked only at the exit code, which is 0 with an empty page too → a check reads the
   `"ok": true` that the command prints → `build.yml`.
 - Did: the documentation site (issue 62), built by `uv run --group docs task docs` with Zensical and the theme

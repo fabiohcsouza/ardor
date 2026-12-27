@@ -155,6 +155,24 @@ def _copier(
     return handler, {"copies_views": True}
 
 
+def _paster(
+    handler: Handler | None, readonly: bool, on_change: Handler | None, on_blocks: Handler | None
+) -> tuple[Handler | None, dict[str, bool]]:
+    """`on_paste_view` when the editor can use it, and the prop that tells the page (requires `on_copy_view` too)."""
+    if handler is not None and iscoroutinefunction(handler):
+        raise TypeError("BlockEditor: on_paste_view is a plain function, not async")
+    if handler is None or readonly or not (on_change or on_blocks):
+        return None, {}
+    return handler, {"pastes_views": True}
+
+
+def _pasted(paster: Handler | None, copier: Handler | None) -> Handler | None:
+    """`on_paste_view` only when `on_copy_view` is also provided (the editor must be able to copy views)."""
+    if paster is None or copier is None:
+        return None
+    return paster
+
+
 def _created(handler: Handler, key: Any) -> Handler:
     """`on_create_link`: runs the app's handler, then sends the page the link to insert: the page id the handler
     returns, or `(id, title)`; `None` inserts nothing."""
@@ -344,6 +362,11 @@ class BlockEditor(Node):
     If it raises, the change is not applied. It is a plain function, not `async`; before an `async`
     `on_change`, what it wrote is saved first. Undoing and redoing a copy does not
     call it again. A view from another document is left out of a paste, and a synced copy shows no views.
+
+    A view pasted from another editor needs `on_paste_view(state, block_id, new_id, source_key)` too:
+    the handler runs for each view whose source editor (`key=` of that `BlockEditor`) differs. The app copies the
+    data behind `block_id` from that editor or raises. Without it and with `on_copy_view`, the page skips the view
+    with a visible notice and the cut block stays in the source editor's undo. It is a plain function, not `async`.
     """
 
     kind = "block_editor"
@@ -378,6 +401,7 @@ class BlockEditor(Node):
         text_actions: Iterable[MenuItem] | None = None,
         on_text_action: Handler | None = None,
         on_copy_view: Handler | None = None,
+        on_paste_view: Handler | None = None,
         **props: Any,
     ) -> None:
         entries = AppEntries(
@@ -393,6 +417,9 @@ class BlockEditor(Node):
         links = block_links(items)
         on_change = on_change or setter
         copier, copy_props = _copier(on_copy_view, readonly, on_change, on_blocks)
+        paster, paste_props = _paster(on_paste_view, readonly, on_change, on_blocks)
+        on_paste_view = _pasted(paster, copier)
+        copy_props = copy_props | (paste_props if on_paste_view else {})
         super().__init__(
             *views,
             blocks=[block_json(b) for b in items],
@@ -437,7 +464,7 @@ class BlockEditor(Node):
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:
             entries.listen(self, items)
-            self._on_edits(items, held, on_change, on_blocks, copier)
+            self._on_edits(items, held, on_change, on_blocks, copier, paster)
             source = source_cleaner(held)
             self.on("source", on_source, clean=lambda data: source(self._take(data)))
 
@@ -448,9 +475,12 @@ class BlockEditor(Node):
         on_change: Handler | None,
         on_blocks: Handler | None,
         on_copy_view: Handler | None,
+        on_paste_view: Handler | None = None,
     ) -> None:
         """The events that change this document."""
-        clean = page_cleaner(items, held.keys(), self._removed, on_copy_view is not None)
+        can_copy = on_copy_view is not None
+        can_paste = can_copy and on_paste_view is not None
+        clean = page_cleaner(items, held.keys(), self._removed, can_copy, can_paste)
         only = on_change is None
         edits = {
             "change": (on_change, self._page_holds(clean), lambda doc: doc),
@@ -462,7 +492,7 @@ class BlockEditor(Node):
         }
         for name, (handler, read, shape) in edits.items():
             if handler and on_copy_view:
-                self.on(name, handler, clean=copying(on_copy_view, read, items, self._removed, shape))
+                self.on(name, handler, clean=copying(on_copy_view, read, items, self._removed, shape, on_paste_view))
             else:
                 self.on(name, handler, clean=lambda data, read=read, shape=shape: shape(read(data)))
 

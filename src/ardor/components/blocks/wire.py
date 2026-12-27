@@ -72,12 +72,21 @@ def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection
             raise ValueError(f"ref {b.ref!r:.40} is not a block this document holds")
 
 
-def _check_views(held: dict[str, Block], blocks: list[Block], copies: dict[str, str]) -> None:
+def _pasted(pastes: dict[str, str] | None, block_id: str, copies: dict[str, str]) -> bool:
+    """Is `block_id` a view pasted from another editor? The app's `on_paste_view` checks the source."""
+    return pastes is not None and block_id in pastes and bool(copies.get(block_id))
+
+
+def _check_views(
+    held: dict[str, Block], blocks: list[Block], copies: dict[str, str], pastes: dict[str, str] | None = None
+) -> None:
     """Only Python makes a `view` block: the page sends back the ones the document holds, and a new one only as a
-    copy of one of them (`copies`, when the app has `on_copy_view`)."""
+    copy of one of them (`copies`, when the app has `on_copy_view`), or pasted from another editor (`pastes`)."""
     for b in blocks:
         before = held.get(b.id)
         if b.type == "view" and not (before and before.type == "view"):
+            if _pasted(pastes, b.id, copies):
+                continue
             source = None if before else held.get(copies.get(b.id, ""))
             if source and source.type == "view":
                 continue
@@ -145,10 +154,11 @@ def _check(
     sources: Collection[str],
     out: tuple[Block, ...],
     copies: dict[str, str],
+    pastes: dict[str, str] | None = None,
 ) -> None:
     _check_origin(known, blocks)
     _check_refs(known, blocks, sources, {b.id for b in out})
-    _check_views(known, blocks, copies)
+    _check_views(known, blocks, copies, pastes)
     _check_total(out)
 
 
@@ -162,11 +172,24 @@ def _copies(data: dict[str, Any]) -> dict[str, str]:
     return copies
 
 
+def _pastes(data: dict[str, Any]) -> dict[str, str]:
+    """`pastes` of a delta: new view id to the key of the editor it came from, checked."""
+    pastes = data.get("pastes", {})
+    if not isinstance(pastes, dict) or len(pastes) > MAX_BLOCKS:
+        raise ValueError("invalid change")
+    if not all(
+        isinstance(k, str) and 0 < len(k) <= MAX_ID and isinstance(v, str) and 0 < len(v) <= MAX_ID
+        for k, v in pastes.items()
+    ):
+        raise ValueError("invalid change")
+    return pastes
+
+
 def _short_list(value: Any) -> bool:
     return isinstance(value, list) and len(value) <= MAX_BLOCKS
 
 
-def _envelope(data: Any, extra: set[str]) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
+def _envelope(data: Any, extra: frozenset[str] | set[str]) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
     """`order`, `blocks` and `gone` of a delta, with their shape and size checked; `extra`: the other keys allowed."""
     if not isinstance(data, dict) or set(data) - extra != {"order", "blocks"}:
         raise ValueError("invalid change")
@@ -271,41 +294,55 @@ def _not_in(ids: Iterable[str], known: Collection[str]) -> list[str]:
     return [i for i in ids if i not in known]
 
 
+_ENVELOPE_EXTRAS: dict[tuple[bool, bool], frozenset[str]] = {
+    (False, False): frozenset({"gone"}),
+    (True, False): frozenset({"gone", "copies"}),
+    (True, True): frozenset({"gone", "copies", "pastes"}),
+}
+
+
 def merge(
     items: tuple[Block, ...],
     data: Any,
     sources: Collection[str] = (),
     removed: Removed | None = None,
     copying: bool = False,
+    pasting: bool = False,
 ) -> tuple[Block, ...]:
     """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError.
     `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them.
-    `removed` holds what the page may bring back. `copying`: the app copies views (`on_copy_view`)."""
+    `removed` holds what the page may bring back. `copying`: the app copies views (`on_copy_view`).
+    `pasting`: the app also accepts views pasted from another editor (`on_paste_view`)."""
     held = {b.id: b for b in items}
     known = (removed.blocks if removed else {}) | held
     if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
         whole = clean_blocks(data)
         _check(known, list(whole), sources, whole, {})
         return whole
-    order, raw_blocks, gone = _envelope(data, {"gone", "copies"} if copying else {"gone"})
-    copies = _copies(data)
+    order, raw_blocks, gone = _envelope(data, _ENVELOPE_EXTRAS[(copying, pasting)])
+    copies = _copies(data) if copying else {}
+    pastes = _pastes(data) if pasting else None
     if gone is not None:
         order, raw_blocks = _late(items, order, raw_blocks, gone)
     sent = _delta(held, raw_blocks)
     ids = _new_ids(items, held, sent, order)
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
     check_tree({b.id: b for b in out})
-    _check(known, list(sent.values()), sources, out, copies)
+    _check(known, list(sent.values()), sources, out, copies, pastes)
     return out
 
 
 def page_cleaner(
-    items: tuple[Block, ...], sources: Collection[str] = (), removed: Removed | None = None, copying: bool = False
+    items: tuple[Block, ...],
+    sources: Collection[str] = (),
+    removed: Removed | None = None,
+    copying: bool = False,
+    pasting: bool = False,
 ) -> Callable[[Any], tuple[Block, ...]]:
     """Validates what the page sends on `change`: the whole document as `items` would be after the event."""
 
     def clean(data: Any) -> tuple[Block, ...]:
-        new = merge(items, data, sources, removed, copying)
+        new = merge(items, data, sources, removed, copying, pasting)
         if removed:
             removed.take(new)
         return new

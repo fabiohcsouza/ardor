@@ -1872,8 +1872,161 @@ def workspace_empty(page: Page) -> dict[str, Any]:
     return {}
 
 
+# --- paste view between editors (#97) ---
+
+SRC = (Block("s1", "paragraph", "source text"), Block("sv", "view"), Block("s2", "paragraph", "after"))
+TGT = (Block("t1", "paragraph", "target text"), Block("tv", "view"))
+
+
+class PastePair(State):
+    src: tuple[Block, ...] = SRC
+    tgt: tuple[Block, ...] = TGT
+    calls: tuple[str, ...] = ()
+
+    def src_edited(self, blocks: tuple[Block, ...]) -> None:
+        self.src = blocks
+
+    def tgt_edited(self, blocks: tuple[Block, ...]) -> None:
+        self.tgt = blocks
+
+    def copy_view(self, block_id: str, new_id: str) -> None:
+        self.calls = (*self.calls, f"copy:{block_id}>{new_id}")
+
+    def paste_view(self, block_id: str, new_id: str, source_key: str) -> None:
+        self.calls = (*self.calls, f"paste:{block_id}>{new_id}>{source_key}")
+
+
+def paste_pair_view(with_paste: bool = True) -> Callable[[PastePair], Any]:
+    def view(s: PastePair):
+        src_views = [Text(f"view {b.id}", key=b.id) for b in s.src if b.type == "view"]
+        tgt_views = [Text(f"view {b.id}", key=b.id) for b in s.tgt if b.type == "view"]
+        paste = PastePair.paste_view if with_paste else None
+        yield Row(
+            BlockEditor(s.src, *src_views, on_change=PastePair.src_edited, on_copy_view=PastePair.copy_view, key="src"),
+            BlockEditor(
+                s.tgt,
+                *tgt_views,
+                on_change=PastePair.tgt_edited,
+                on_copy_view=PastePair.copy_view,
+                on_paste_view=paste,
+                key="tgt",
+            ),
+        )
+        yield Text(",".join(s.calls), key="calls")
+
+    return view
+
+
+def paste_view_app() -> App[Any]:
+    return App(PastePair(), paste_pair_view(with_paste=True))
+
+
+def paste_view_app_refused() -> App[Any]:
+    return App(PastePair(), paste_pair_view(with_paste=False))
+
+
+def paste_view(page: Page) -> dict[str, Any]:
+    """A view copied from editor A pastes into editor B; the paste handler receives the source key."""
+    page.js(HELPERS)
+    page.until("document.querySelectorAll('[data-key=calls]').length")
+    # set ed() to point to the source, then select and copy
+    page.js("window._ed = ed; window.ed = () => document.querySelector('[data-key=src]'); true")
+    page.js("blocksSelPick(ed(), 'sv'); window.data = clip('copy').getData(MIME); true")
+    assert page.js("typeof data === 'string' && data.length > 0"), "copy produced no data"
+    # check the clipboard JSON has the view and source key
+    clip_data = page.js("JSON.parse(data)")
+    assert clip_data.get("key") == "src", f"expected key=src, got {clip_data}"
+    assert any(b.get("type") == "view" for b in clip_data.get("blocks", ())), "no view in clipboard"
+    # restore ed(), select in target, paste
+    page.js("window.ed = window._ed; true")
+    page.js("blocksSelPick(document.querySelector('[data-key=tgt]'), 't1'); true")
+    page.js("paste(document.querySelector('[data-key=tgt]'), {[MIME]: data}); true")
+    page.until("document.querySelector('[data-key=calls]').textContent.startsWith('paste:')", timeout=15)
+    call = page.js("document.querySelector('[data-key=calls]').textContent")
+    # format: paste:sv>{new_id}>src
+    assert call.startswith("paste:sv>"), f"unexpected call prefix: {call}"
+    assert call.endswith(">src"), f"unexpected call suffix: {call}"
+    new_id = call.split(">")[1]
+    assert len(new_id) > 0, f"no new id in call: {call}"
+    tgt = "document.querySelector('[data-key=tgt]')"
+    tgt_views = page.js(f"[...{tgt}.querySelectorAll('.ui-block[data-type=view]')].map(d => d.dataset.id)")
+    assert new_id in tgt_views, f"new id {new_id} not found in target views: {tgt_views}"
+    assert page.js("document.querySelector('[data-key=src]').querySelector('[data-id=sv]') != null")
+    return {"call": call, "new_id": new_id}
+
+
+def paste_view_cut(page: Page) -> dict[str, Any]:
+    """A view cut from A pastes into B; the cut block is gone from A."""
+    page.js(HELPERS)
+    page.until("document.querySelectorAll('[data-key=calls]').length")
+    # cut from source
+    page.js("window._ed = ed; window.ed = () => document.querySelector('[data-key=src]'); true")
+    page.js("blocksSelPick(ed(), 'sv'); window.cut = clip('cut').getData(MIME); true")
+    page.until("!document.querySelector('[data-key=src]').querySelector('[data-id=sv]')", timeout=15)
+    # paste into target
+    page.js("window.ed = window._ed; true")
+    page.js("blocksSelPick(document.querySelector('[data-key=tgt]'), 't1'); true")
+    page.js("paste(document.querySelector('[data-key=tgt]'), {[MIME]: cut}); true")
+    page.until("document.querySelector('[data-key=calls]').textContent.startsWith('paste:')", timeout=15)
+    call = page.js("document.querySelector('[data-key=calls]').textContent")
+    assert call.startswith("paste:sv>"), f"unexpected call prefix: {call}"
+    assert call.endswith(">src"), f"unexpected call suffix: {call}"
+    assert page.js("!document.querySelector('[data-key=src]').querySelector('[data-id=sv]')")
+    return {"cut_gone": True}
+
+
+def paste_view_undo(page: Page) -> dict[str, Any]:
+    """After cutting from A and pasting in B, undo in A brings the view back."""
+    page.js(HELPERS)
+    page.until("document.querySelectorAll('[data-key=calls]').length")
+    # cut from source
+    page.js("window._ed = ed; window.ed = () => document.querySelector('[data-key=src]'); true")
+    page.js("blocksSelPick(ed(), 'sv'); window.cut = clip('cut').getData(MIME); true")
+    page.until("!document.querySelector('[data-key=src]').querySelector('[data-id=sv]')", timeout=15)
+    # paste into target
+    page.js("window.ed = window._ed; true")
+    page.js("blocksSelPick(document.querySelector('[data-key=tgt]'), 't1'); true")
+    page.js("paste(document.querySelector('[data-key=tgt]'), {[MIME]: cut}); true")
+    page.until("document.querySelector('[data-key=calls]').textContent.startsWith('paste:')", timeout=15)
+    # undo in source brings the view back
+    page.js("key(document.querySelector('[data-key=src]'), 'z', {ctrlKey: true}); true")
+    page.until("document.querySelector('[data-key=src]').querySelector('[data-id=sv]') != null", timeout=15)
+    assert page.js("document.querySelector('[data-key=src]').querySelector('[data-id=sv]') != null")
+    return {"undone": True}
+
+
+def paste_view_refused(page: Page) -> dict[str, Any]:
+    """Without on_paste_view, a view from another editor is skipped and a toast is shown."""
+    page.js(HELPERS)
+    page.until("document.querySelectorAll('[data-key=calls]').length")
+    # select text and view in source, cut
+    page.js("window._ed = ed; window.ed = () => document.querySelector('[data-key=src]'); true")
+    page.js("blocksSelPick(ed(), 's1'); blocksSelPick(ed(), 'sv', true); true")
+    page.js("window.cut = clip('cut').getData(MIME); true")
+    page.until(
+        "document.querySelectorAll('[data-key=src] .ui-block').length === 1", timeout=15
+    )  # s1 and sv gone, s2 remains
+    # paste into target (no on_paste_view)
+    page.js("window.ed = window._ed; true")
+    page.js("blocksSelPick(document.querySelector('[data-key=tgt]'), 't1'); true")
+    page.js("paste(document.querySelector('[data-key=tgt]'), {[MIME]: cut}); true")
+    # text block arrives, view does not; toast is shown
+    page.until("document.querySelector('.ui-toast')", timeout=15)
+    toast_text = page.js("document.querySelector('.ui-toast').textContent")
+    assert "view" in toast_text.lower() or "embedded" in toast_text.lower(), f"toast: {toast_text}"
+    # view NOT in target
+    tgt = "document.querySelector('[data-key=tgt]')"
+    tgt_views = page.js(f"[...{tgt}.querySelectorAll('.ui-block[data-type=view]')].length")
+    assert tgt_views == 1, f"expected 1 view in target, got {tgt_views}"
+    return {"refused": True, "toast": toast_text}
+
+
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "copy-views": copy_views,
+    "paste-view": paste_view,
+    "paste-view-cut": paste_view_cut,
+    "paste-view-undo": paste_view_undo,
+    "paste-view-refused": paste_view_refused,
     "workspace-empty": workspace_empty,
     "ctrl-k": ctrl_k_stays_in_the_editor,
     "app-key-wins": app_key_wins_in_the_editor,
@@ -1969,6 +2122,10 @@ def run_scenario(name: str) -> dict[str, Any]:
         "source-change-after-sending": shared_app,
         "change-as-it-was": race_app,
         "typing-before-events": race_app,
+        "paste-view": paste_view_app,
+        "paste-view-cut": paste_view_app,
+        "paste-view-undo": paste_view_app,
+        "paste-view-refused": paste_view_app_refused,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
     return result

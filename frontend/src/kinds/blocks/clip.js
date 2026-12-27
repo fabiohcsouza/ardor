@@ -121,11 +121,12 @@ function blocksClipCopy(el, ev, cut) {
   const views = list.filter((b) => b.type === "view");
   for (const b of views) el._undo.views.add(b.id);
   const doc = views.length ? el._undo.doc : undefined;
+  const key = views.length && el._node.k != null ? el._node.k : undefined;
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
   ev.clipboardData.setData(
     BLOCKS_CLIP_MIME,
-    JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, doc, blocks }),
+    JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, doc, key, blocks }),
   );
   blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
@@ -140,8 +141,9 @@ function blocksClipAddress(el, b, value) {
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
 
-/** `{ blocks, short, lost }` of a pasted JSON (`short`: a text was cut; `lost`: a view was left out), or `null` if it is
- *  not ours or not valid (no new ids yet). */
+/** `{ blocks, short, lost, paste_key }` of a pasted JSON (`short`: a text was cut; `lost`: a view was left out;
+ *  `paste_key`: the key of the editor it came from, when it is another one), or `null` if it is not ours or not valid
+ *  (no new ids yet). */
 function blocksClipRead(el, raw) {
   if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
   let data;
@@ -184,7 +186,8 @@ function blocksClipRead(el, raw) {
     src: blocksClipAddress(el, b, b.src),
     image: blocksClipAddress(el, b, b.image),
   }));
-  return { blocks, short, lost: here.length < list.length };
+  const paste_key = data.key !== el._node.k && data.key != null ? String(data.key) : undefined;
+  return { blocks, short, lost: here.length < list.length, paste_key };
 }
 
 /** The blocks of `made` Python takes: a synced one needs its source in the document, in `sources` or among them. */
@@ -220,12 +223,17 @@ function blocksClipPut(el, blocks, at) {
 }
 
 /** Pasted `blocks` after block `at`; they come out selected. */
-function blocksClipInsert(el, { blocks, short, lost }, at) {
-  if (!blocks.length) return blocksSay(el, UI.t("blocks.view_no_copy")); // all there was is a view from elsewhere
+function blocksClipInsert(el, { blocks, short, lost, paste_key }, at) {
+  if (!blocks.length) {
+    if (paste_key) return UI.toast({ text: UI.t("blocks.view_other_editor"), tone: "warning" });
+    return blocksSay(el, UI.t("blocks.view_no_copy")); // all there was is a view from elsewhere
+  }
   if (blocksFull(el, blocks.length)) return;
   const copies = () => el._blocks.filter((b) => b.type === "synced").length;
   const due = copies() + blocks.filter((b) => b.type === "synced").length;
+  if (paste_key) el._undo._paste_key = paste_key;
   const roots = blocksClipPut(el, blocks, at);
+  el._undo._paste_key = undefined;
   if (roots.length) {
     blocksSelSet(
       el,
@@ -235,7 +243,10 @@ function blocksClipInsert(el, { blocks, short, lost }, at) {
   }
   if (short) blocksSay(el, UI.t("blocks.paste_short"));
   if (copies() < due) blocksSay(el, UI.t("blocks.source_removed")); // after what the selection says
-  if (lost) blocksSay(el, UI.t("blocks.view_no_copy"));
+  if (lost) {
+    if (paste_key) UI.toast({ text: UI.t("blocks.view_other_editor"), tone: "warning" });
+    else blocksSay(el, UI.t("blocks.view_no_copy"));
+  }
 }
 
 /** Paste in a text block: our blocks go after it (after the copy, in a synced one); anything else is left to the text

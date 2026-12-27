@@ -19,6 +19,10 @@ function blocksClone(el, list, where) {
     fresh.set(b.id, id);
   }
   for (const b of list) if (b.type === "view") el._undo.copies.set(fresh.get(b.id), b.id);
+  if (el._undo._paste_key) {
+    el._undo.pastes ||= new Map();
+    for (const b of list) if (b.type === "view") el._undo.pastes.set(fresh.get(b.id), el._undo._paste_key);
+  }
   const made = list.map((b) => {
     const inside = fresh.has(b.parent);
     const spot = inside || !where ? b : where;
