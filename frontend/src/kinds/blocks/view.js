@@ -63,7 +63,7 @@ function blocksViewSources(el, data) {
 
 /** Adds to a change the source key of each pasted view from another editor (`pastes`: new id -> source key). */
 function blocksViewPastes(el, data) {
-  if (!el._undo.pastes || !el._undo.pastes.size) return data;
+  if (!el._undo.pastes?.size) return data;
   const fresh = data.blocks.filter((p) => el._undo.pastes.has(p.id) && !el._base.by.has(p.id));
   if (fresh.length) data.pastes = Object.fromEntries(fresh.map((p) => [p.id, el._undo.pastes.get(p.id)]));
   return data;
