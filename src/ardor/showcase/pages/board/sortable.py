@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Button, Card, Column, Input, Row, Sortable, Stat, Text, toast
+from ardor import Button, Card, Column, Input, NavItem, Row, Sortable, Stat, Text, toast
 
 from ...components import demo, page
 from ...registry import docs
@@ -58,6 +58,12 @@ def sortable_nested(s):
     yield phase_list(s, "plan", "Plan")
 
 
+def sortable_hover_grip(s):
+    with Sortable(key="queue", group="queue", on_move=SortState.move_queue, label="Queue", gap=1, grip="hover"):
+        for name in s.sort.queue["queue"]:
+            yield NavItem(PHASE_TITLES[name], icon="circle", key=name)
+
+
 @docs("board", "Sortable")
 def sortable(s):
     yield page(
@@ -76,6 +82,13 @@ def sortable(s):
             "An item may hold another container of the group. It never goes inside itself.",
             width=32,
         ),
+        demo(
+            sortable_hover_grip,
+            "Grip on hover",
+            '`grip="hover"` keeps the rows of a navigation list aligned: the grip shows over the end of the row under '
+            "the pointer or with the keyboard focus.",
+            width=22,
+        ),
         props={
             "children": "Any components. The ones with a `key=` move; one without stays where it is.",
             "key": "The container's key: what a move `into` it, when empty, names.",
@@ -84,6 +97,7 @@ def sortable(s):
             "group": "Containers with the same name exchange items; without it, the items stay in this one.",
             "label": "Container name for the announcements and screen readers.",
             "gap": "Space between the items.",
+            "grip": "`always`, or `hover` to show it only under the pointer or with the focus, without indenting.",
         },
         also=("SortMove",),
     )

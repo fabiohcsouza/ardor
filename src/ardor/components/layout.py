@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from ..effects.effects import current_page, go, is_current
 from ..icons import icon_svg
@@ -21,6 +21,8 @@ from ._validate import _clean_choice, _clean_number
 from .groups import _css_length
 from .markdown import inline_html
 from .overlay import MenuEntry, _bind_items, _menu_data
+
+type NavTone = Literal["destructive", "warning", "info", "success"]
 
 type Handler = Callable[..., Any]
 
@@ -268,6 +270,7 @@ class NavItem(Node):
     `to="orders"` goes to the `App(pages=...)` page and marks the item active on its own.
     `badge=3` (or text) shows a badge at the right of the label, a dot on the icon when the sidebar is collapsed,
     and goes into the accessible name ("Messages, 3"); `0`, `None` and `""` hide it.
+    `tone="destructive"` (or `"warning"`, `"info"`, `"success"`) colors the icon and the badge.
     """
 
     kind = "nav-item"
@@ -282,9 +285,12 @@ class NavItem(Node):
         value: Any = UNSET,
         to: str | None = None,
         badge: int | str | None = None,
+        tone: NavTone | None = None,
         **props: Any,
     ) -> None:
         shown = _badge_text(badge)
+        if tone is not None and tone not in get_args(NavTone.__value__):
+            raise ValueError(f"NavItem: tone must be one of {get_args(NavTone.__value__)}, got {tone!r}")
         if to is not None:
             on_click, value = go, to
         active = is_current(to) if active is None else active
@@ -293,6 +299,7 @@ class NavItem(Node):
             icon=icon_svg(icon) if icon else None,
             active=bool(active),
             badge=shown,
+            tone=tone,
             **props,
         )
         self.on("click", on_click, value)

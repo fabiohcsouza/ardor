@@ -254,8 +254,15 @@ const common = {
     el.hidden = !!v;
   },
   tooltip: (el, v) => {
-    if (v == null) el.removeAttribute("title");
-    else el.title = v;
+    // `data-hint` is shown by the page's bubble (popover.js), in the theme; a `title` would be the system's
+    if (v == null) {
+      el.removeAttribute("data-hint");
+      el.removeAttribute("aria-description");
+    } else {
+      el.dataset.hint = v; // not data-tip: the chart marks use that one
+      el.setAttribute("aria-description", v);
+      el.removeAttribute("title"); // some kinds name themselves with one: never two hints
+    }
   },
   cls: (el, v) => {
     for (const c of el._extra || []) el.classList.remove(c);
@@ -17488,7 +17495,9 @@ function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   el.append(UI.h("span", "ui-nav-label", p.text || ""));
-  if (p.badge) el.append(UI.h("span", "ui-badge default ui-nav-badge", p.badge));
+  if (p.badge) el.append(UI.h("span", `ui-badge ${p.tone || "default"} ui-nav-badge`, p.badge));
+  if (p.tone) el.dataset.tone = p.tone;
+  else delete el.dataset.tone;
   el.classList.toggle("has-badge", !!p.badge);
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
@@ -17512,7 +17521,7 @@ UI.kind("nav-item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["text", "icon", "active", "badge"].includes(prop)) return false;
+    if (!["text", "icon", "active", "badge", "tone"].includes(prop)) return false;
     navContent(el, node.p);
     return true;
   },
@@ -21397,6 +21406,47 @@ function tooltipEvents(el, bubble) {
   el.addEventListener("focusout", hide);
 }
 
+// `tooltip=` on any component: one bubble for the page, above the element that carries `data-hint`
+function pageTooltip() {
+  const bubble = UI.h("span", "ui-tip-bubble ui-tip-page");
+  bubble.setAttribute("popover", "manual");
+  bubble.setAttribute("aria-hidden", "true");
+  let target = null;
+  let timer = null;
+  const hide = () => {
+    clearTimeout(timer);
+    target = null;
+    if (bubble.matches(":popover-open")) bubble.hidePopover();
+  };
+  const show = (el, delay) => {
+    if (el === target) return;
+    hide();
+    target = el;
+    timer = setTimeout(() => {
+      if (!el.isConnected || !el.dataset.hint) return;
+      if (!bubble.isConnected) document.body.append(bubble);
+      bubble.textContent = el.dataset.hint;
+      bubble.showPopover();
+      positionPanel(bubble, el, { side: "top", align: "center", gap: TIP_GAP });
+    }, delay);
+  };
+  document.addEventListener("pointerover", (ev) => {
+    const el = ev.target.closest?.("[data-hint]");
+    if (el) show(el, 300);
+    else hide();
+  });
+  document.addEventListener("focusin", (ev) => {
+    const el = ev.target.matches(":focus-visible") && ev.target.closest("[data-hint]");
+    if (el) show(el, 0);
+  });
+  document.documentElement.addEventListener("pointerleave", hide);
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (ev) => ev.key === "Escape" && hide());
+  window.addEventListener("scroll", hide, true);
+}
+pageTooltip();
+
 UI.kind("tooltip", {
   create(node) {
     const el = UI.h("span", "ui-tip");
@@ -22575,6 +22625,7 @@ UI.kind("sortable", {
     el.append(el._live);
     el.dataset.empty = UI.t("sortable.empty");
     if (node.p.label) el.setAttribute("aria-label", node.p.label);
+    el.classList.toggle("hover-grip", node.p.grip === "hover");
     el._sort = {
       group: node.p.group,
       label: node.p.label,
@@ -22582,6 +22633,11 @@ UI.kind("sortable", {
       drop: (id, target, place) => UI.emit(el._node.id, "move", [id, target, place]),
     };
     return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "grip") return false;
+    el.classList.toggle("hover-grip", value === "hover");
+    return true;
   },
 });
 

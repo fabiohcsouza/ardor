@@ -43,6 +43,7 @@ class SortState(State):
     phases: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(PHASES))
     note: Field = Field("Call the supplier")
     last: str = "Drag a grip, or focus it and press Space."
+    queue: dict[str, tuple[str, ...]] = field(default_factory=lambda: {"queue": ("design", "build", "ship")})
 
     def move(self, move: SortMove) -> None:
         self.widgets = move.apply(self.widgets)
@@ -50,6 +51,9 @@ class SortState(State):
 
     def move_phase(self, move: SortMove) -> None:
         self.phases = move.apply(self.phases)
+
+    def move_queue(self, move: SortMove) -> None:
+        self.queue = move.apply(self.queue)
 
 
 class BoardState(State):

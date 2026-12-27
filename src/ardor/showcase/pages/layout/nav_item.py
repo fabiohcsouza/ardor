@@ -51,6 +51,14 @@ def navitem_action(s):
             yield Text(f"Unread: {s.layout.unread}", muted=True, size="sm")
 
 
+def navitem_tone():
+    with Column(gap=1, width=48):
+        yield NavItem("Failed", icon="circle-x", tone="destructive", badge=2)
+        yield NavItem("Waiting", icon="clock", tone="warning", badge=5)
+        yield NavItem("Running", icon="loader", tone="info", badge=1)
+        yield NavItem("Done", icon="circle-check", tone="success", badge=12)
+
+
 @docs("layout", "NavItem")
 def nav_item_page(s):
     yield page(
@@ -58,6 +66,7 @@ def nav_item_page(s):
         "A navigation item of the sidebar. `active` marks where the user is.",
         demo(navitem_active, "With icon and click", "`on_click` receives the `value` of the item.", width=22),
         demo(navitem_plain, "Text only", width=22),
+        demo(navitem_tone, "Tone", "`tone=` colors the icon and the badge, for a list of statuses.", width=22),
         demo(
             navitem_badge,
             "Badge",
@@ -78,6 +87,7 @@ def nav_item_page(s):
             "to": "A page of `App(pages=...)`: navigates and marks the active item by itself.",
             "badge": "A count or a short text at the right of the label; a dot on the icon when the sidebar is "
             'collapsed, and part of the accessible name. Hidden for `0`, `None` and `""`.',
+            "tone": "`destructive`, `warning`, `info` or `success`: the color of the icon and the badge.",
         },
         also=("NavAction",),
     )

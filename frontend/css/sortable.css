@@ -68,6 +68,29 @@
   .ui-sort-grip:focus-visible {
     outline: 2px solid var(--ring);
   }
+  /* grip="hover": no column for the grip, it covers the end of the row while the pointer or the focus is there */
+  .ui-sort.hover-grip > .ui-sort-row {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip {
+    position: absolute;
+    top: 0.125rem;
+    right: 0.25rem;
+    z-index: 1;
+    background: var(--accent);
+    color: var(--accent-foreground);
+    opacity: 0;
+  }
+  .ui-sort.hover-grip > .ui-sort-row:is(:hover, .grabbed, .dragging) > .ui-sort-grip,
+  .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip {
+      opacity: 1;
+    }
+  }
   .ui-sort-line {
     position: absolute;
     right: 0;

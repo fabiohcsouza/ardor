@@ -252,8 +252,15 @@ const common = {
     el.hidden = !!v;
   },
   tooltip: (el, v) => {
-    if (v == null) el.removeAttribute("title");
-    else el.title = v;
+    // `data-hint` is shown by the page's bubble (popover.js), in the theme; a `title` would be the system's
+    if (v == null) {
+      el.removeAttribute("data-hint");
+      el.removeAttribute("aria-description");
+    } else {
+      el.dataset.hint = v; // not data-tip: the chart marks use that one
+      el.setAttribute("aria-description", v);
+      el.removeAttribute("title"); // some kinds name themselves with one: never two hints
+    }
   },
   cls: (el, v) => {
     for (const c of el._extra || []) el.classList.remove(c);

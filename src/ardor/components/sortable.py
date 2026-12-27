@@ -68,7 +68,8 @@ class Sortable(Node):
     until the state does.
     Keyboard, on the grip: Space picks up and drops, up and down go through every place, also into and out of nested
     containers, left and right go to the previous and next container, Esc cancels. `label` names the container in the
-    announcements.
+    announcements. `grip="hover"` shows the grip only under the pointer or with the focus, over the end of the row,
+    so the rows are not indented (a list in a `Sidebar`).
     """
 
     kind = "sortable"
@@ -81,9 +82,13 @@ class Sortable(Node):
         group: str | None = None,
         label: str | None = None,
         gap: int | str = 2,
+        grip: Literal["always", "hover"] = "always",
         **props: Any,
     ) -> None:
-        super().__init__(*children, key=key, group=group, label=label, gap=gap, **props)
+        if grip not in ("always", "hover"):
+            raise ValueError(f'Sortable: grip must be "always" or "hover", got {grip!r}')
+        shown = "hover" if grip == "hover" else None
+        super().__init__(*children, key=key, group=group, label=label, gap=gap, grip=shown, **props)
         self.name = key
         self._wrap()
         self.on("move", on_move, clean=self._clean_move)

@@ -44,6 +44,12 @@ def tooltip_badge(s):
     yield Tooltip(Badge("Beta", tone="outline"), "May change without notice")
 
 
+def tooltip_prop():
+    with Row(gap=2):
+        yield Button(icon="trash-2", variant="outline", tooltip="Delete")
+        yield Button(icon="copy", variant="outline", tooltip="Copy the link")
+
+
 @docs("overlay", "Tooltip")
 def tooltip(s):
     yield page(
@@ -55,6 +61,9 @@ def tooltip(s):
         demo(tooltip_delay, "Delay", "`delay` in seconds; with Tab the hint opens at once. Esc closes it."),
         demo(tooltip_icons, "On icon buttons", "The usual way to name a button that has no text."),
         demo(tooltip_badge, "On any component"),
+        demo(
+            tooltip_prop, "The `tooltip=` prop", "Every component takes it and shows the same hint, without a wrapper."
+        ),
         props={
             "child": "The component that gets the hint.",
             "text": "The hint text.",

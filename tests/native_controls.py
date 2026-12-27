@@ -19,6 +19,7 @@ from native_driver import Page
 
 from ardor import (
     App,
+    BarChart,
     Block,
     BlockEditor,
     Button,
@@ -48,6 +49,7 @@ from ardor import (
     Sidebar,
     SidePanel,
     Slider,
+    Sortable,
     State,
     Switch,
     Tabs,
@@ -635,6 +637,33 @@ def dock_view(s: Dock):
         yield SidePanel(Text("x"), open=Dock.shown, pinned=Dock.pinned, side="right", key="side")
 
 
+def gaps_view(s: Dock):
+    with Column(width=60):
+        yield Button(icon="plus", tooltip="Add one", key="tip")
+        yield BarChart((("North", 420),))
+        yield DropdownMenu("Account", items=[MenuItem("Out")], key="menu")
+        with Sortable(key="queue", on_move=lambda s, move: None, grip="hover"):
+            yield NavItem("First", key="a")
+
+
+def look_gaps(page: Page) -> dict[str, Any]:
+    """`tooltip=` shows the page's bubble, a stretched menu takes its button along and a hover grip takes no room."""
+    tip = "document.querySelector('[data-key=tip]')"
+    page.js(tip + ".dispatchEvent(new PointerEvent('pointerover', {bubbles: true})); true")
+    page.until("document.querySelector('.ui-tip-page:popover-open')?.textContent === 'Add one'", timeout=5)
+    page.until(f"!{tip}.title && {tip}.getAttribute('aria-label') === 'Add one'", timeout=5)
+    width = "document.querySelector('[data-key=menu]{}').getBoundingClientRect().width"
+    page.until(f"{width.format(' > button')} === {width.format('')}", timeout=5)
+    row = "document.querySelector('.ui-sort.hover-grip > .ui-sort-row')"
+    page.until(f"getComputedStyle({row}.querySelector('.ui-sort-grip')).opacity === '0'", timeout=5)
+    page.until(f"{row}.querySelector('.ui-sort-body').offsetWidth === {row}.offsetWidth", timeout=5)
+    over = "new PointerEvent('pointerover', {bubbles: true})"
+    page.js(f"document.querySelector('.ui-chart [data-tip]').dispatchEvent({over}); true")
+    time.sleep(0.6)  # past the delay: a chart mark has its own box, the page bubble stays closed
+    page.until("!document.querySelector('.ui-tip-page:popover-open')", timeout=1)
+    return {}
+
+
 def side_panel(page: Page) -> dict[str, Any]:
     """The pin floats the panel over the page and the close button hides it; Python hears both."""
     panel = "document.querySelector('[data-key=side]')"
@@ -659,6 +688,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "cells": lambda: App(Cells(), grid_view),
     "panels": lambda: App(Panels(), panels_view),
     "dock": lambda: App(Dock(), dock_view),
+    "gaps": lambda: App(Dock(), gaps_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
@@ -676,6 +706,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "item-flush": ("flush", item_flush),
     "icon-panels": ("panels", icon_panels),
     "side-panel": ("dock", side_panel),
+    "look-gaps": ("gaps", look_gaps),
     "long-menu": ("long-menu", long_menu),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
