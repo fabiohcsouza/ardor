@@ -6,7 +6,8 @@
     align-items: flex-start;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
     background: var(--card);
     color: var(--card-foreground);
@@ -74,25 +75,25 @@
     color: var(--muted-foreground);
   }
   .ui-alert.info {
-    border-color: color-mix(in oklab, var(--info) 40%, var(--border));
+    background: color-mix(in oklab, var(--info) 10%, var(--card));
   }
   .ui-alert.info .ui-alert-icon {
     color: var(--info);
   }
   .ui-alert.success {
-    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+    background: color-mix(in oklab, var(--success) 10%, var(--card));
   }
   .ui-alert.success .ui-alert-icon {
     color: var(--success);
   }
   .ui-alert.warning {
-    border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+    background: color-mix(in oklab, var(--warning) 10%, var(--card));
   }
   .ui-alert.warning .ui-alert-icon {
     color: var(--warning);
   }
   .ui-alert.destructive {
-    border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+    background: color-mix(in oklab, var(--destructive) 10%, var(--card));
   }
   .ui-alert.destructive .ui-alert-icon {
     color: var(--destructive);

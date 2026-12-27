@@ -20,7 +20,7 @@
     gap: 0.75rem;
     min-width: 11rem;
     padding: 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) + 2px);
     background: color-mix(in oklab, var(--muted) 50%, transparent);
     transition: background-color var(--duration-fast) var(--ease-out);
@@ -82,11 +82,11 @@
     align-items: flex-start;
     gap: 0.5rem;
     padding: 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: calc(var(--radius) - 2px);
     background: var(--card);
     color: var(--card-foreground);
-    box-shadow: var(--shadow-sm);
     user-select: none;
     touch-action: manipulation;
   }
@@ -189,7 +189,7 @@
     gap: 0.5rem;
     width: min(22rem, calc(100vw - 1rem));
     padding: 1rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) + 2px);
     background: var(--popover);
     color: var(--popover-foreground);

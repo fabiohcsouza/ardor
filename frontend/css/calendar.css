@@ -146,7 +146,7 @@
     inset: auto;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
     color: var(--popover-foreground);

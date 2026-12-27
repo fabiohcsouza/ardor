@@ -8,6 +8,9 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 - Documentation: the diagrams are drawn, the guides have pictures and terminal output, the home has a slideshow and
   the demo commands, and there is an About page. "Reference" is now "API reference".
+- Cards, tables, lists, menus, dialogs, the flow canvas and the other boxes have no outline: a soft shadow lifts them
+  in light mode and their fill sets them apart in dark mode. A selected flow node and theme option are filled.
+  Inputs, outline buttons, focus rings and node status colours stay.
 
 ## 0.0.65 (2026-12-27)
 

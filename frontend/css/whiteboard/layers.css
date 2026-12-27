@@ -11,7 +11,7 @@
     flex-direction: column;
     width: min(16rem, calc(100% - 1.5rem));
     max-height: calc(100% - 8rem);
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) + 2px);
     background: var(--popover);
     color: var(--popover-foreground);
