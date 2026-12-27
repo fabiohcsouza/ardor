@@ -45,6 +45,13 @@ def _time_cleaner(seconds: bool, step: int, lo: time | None, hi: time | None) ->
     return clean
 
 
+def _check_limits(step: int, lo: time | None, hi: time | None) -> None:
+    if isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= 30:
+        raise ValueError(f"step must be an integer from 1 to 30, got {step!r}")
+    if lo and hi and lo > hi:
+        raise ValueError("min must not be greater than max")
+
+
 class TimePicker(Node):
     """Time (`datetime.time` or `None`): a field where `hh:mm` is typed and a button that opens hour and minute columns.
 
@@ -75,10 +82,7 @@ class TimePicker(Node):
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        if isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= 30:
-            raise ValueError(f"step must be an integer from 1 to 30, got {step!r}")
-        if min and max and min > max:
-            raise ValueError("min must not be greater than max")
+        _check_limits(step, min, max)
         clean = _time_cleaner(seconds, step, min, max)
         current, setter = bind(target, kind="TimePicker")
         super().__init__(

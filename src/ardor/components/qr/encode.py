@@ -8,6 +8,7 @@ one with the lowest penalty; write the format and version information.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from itertools import groupby, pairwise
 
@@ -179,6 +180,12 @@ def _function_patterns(version: int) -> tuple[Grid, Grid]:
         for dy in range(-4, 5):
             for dx in range(-4, 5):
                 put(cx + dx, cy + dy, max(abs(dx), abs(dy)) not in (2, 4))
+    _put_alignments(put, version)
+    _reserve_info(put, size, version)
+    return cells, owned
+
+
+def _put_alignments(put: Callable[[int, int, bool], None], version: int) -> None:
     positions = _alignment_positions(version)
     for cx in positions:
         for cy in positions:
@@ -187,6 +194,10 @@ def _function_patterns(version: int) -> tuple[Grid, Grid]:
             for dy in range(-2, 3):
                 for dx in range(-2, 3):
                     put(cx + dx, cy + dy, max(abs(dx), abs(dy)) != 1)
+
+
+def _reserve_info(put: Callable[[int, int, bool], None], size: int, version: int) -> None:
+    """Take the modules of the format and version information."""
     for i in (*range(6), 7, 8):  # the format areas are reserved now and written for real after the mask
         put(8, i, False)
         put(i, 8, False)
@@ -197,7 +208,6 @@ def _function_patterns(version: int) -> tuple[Grid, Grid]:
         for i in range(18):
             put(size - 11 + i % 3, i // 3, False)
             put(i // 3, size - 11 + i % 3, False)
-    return cells, owned
 
 
 def format_bits(level: int, mask: int) -> int:

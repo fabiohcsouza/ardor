@@ -133,19 +133,44 @@ def _scalar_ok(value: Any, kind: str, field: DataField) -> bool:
         return True  # a condition still being filled in: it filters nothing
     match kind:
         case "text":
-            return isinstance(value, str) and len(value) <= MAX_SEARCH
+            return _short_text(value)
         case "number":
             return _finite(value)
         case "computed":
-            return _finite(value) or (isinstance(value, str) and len(value) <= MAX_SEARCH)
+            return _finite(value) or _short_text(value)
         case "date":
             return day_of(value) == value
         case "select" | "multiselect":
             return isinstance(value, str) and value in field.options
         case "relation":
-            return not isinstance(value, bool) and isinstance(value, (str, int)) and value in field._index
+            return _row_key_of(value, field)
         case _:
             return isinstance(value, bool)
+
+
+def _short_text(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= MAX_SEARCH
+
+
+def _row_key_of(value: Any, field: DataField) -> bool:
+    """Is it the key of a row of the related table?"""
+    return not isinstance(value, bool) and isinstance(value, (str, int)) and value in field._index
+
+
+def _picks_ok(value: Any, kind: str, field: DataField) -> bool:
+    """The value of `any_of` and `none_of`: none yet, or different picks of the field."""
+    if value is None:
+        return True
+    picks = isinstance(value, tuple) and all(_scalar_ok(v, kind, field) and v is not None for v in value)
+    return picks and len(set(value)) == len(value)
+
+
+def _day_count_ok(value: Any) -> bool:
+    return value is None or (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_DAYS)
+
+
+def _range_ok(value: Any, kind: str, field: DataField) -> bool:
+    return isinstance(value, tuple) and len(value) == 2 and all(_scalar_ok(v, kind, field) for v in value)
 
 
 def _value_ok(op: str, value: Any, kind: str, field: DataField) -> bool:
@@ -154,14 +179,13 @@ def _value_ok(op: str, value: Any, kind: str, field: DataField) -> bool:
     if op in ("contains", "not_contains", "starts", "ends"):
         return _scalar_ok(value, "relation" if kind == "relation" else "text", field)
     if op in ("any_of", "none_of"):
-        picks = isinstance(value, tuple) and all(_scalar_ok(v, kind, field) and v is not None for v in value)
-        return value is None or (picks and len(set(value)) == len(value))
+        return _picks_ok(value, kind, field)
     if op in COUNTED:
-        return value is None or (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_DAYS)
+        return _day_count_ok(value)
     if kind == "computed" and op in ("range", "lt", "le", "gt", "ge"):
         kind = "number"  # a text bound would raise against a number cell on every render
     if op == "range":
-        return isinstance(value, tuple) and len(value) == 2 and all(_scalar_ok(v, kind, field) for v in value)
+        return _range_ok(value, kind, field)
     return _scalar_ok(value, kind, field)
 
 

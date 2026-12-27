@@ -165,15 +165,25 @@ def _import_node(raw: dict[str, Any], sid: str) -> Shape | None:
     return None  # unknown node types are skipped
 
 
-def _import_edge(raw: dict[str, Any], sid: str, nodes: dict[str, Shape]) -> Shape | None:
+def _ends(raw: dict[str, Any]) -> dict[str, Any]:
+    """`fromEnd` and `toEnd` of an edge, with the format's defaults."""
     ends = {}
     for key in ("fromEnd", "toEnd"):
         ends[key] = raw.get(key, "none" if key == "fromEnd" else "arrow")
         if ends[key] not in ENDS:
             raise ValueError(f"{key} must be one of {', '.join(ENDS)}")
+    return ends
+
+
+def _check_sides(raw: dict[str, Any]) -> None:
     for key in ("fromSide", "toSide"):
         if raw.get(key) is not None and raw[key] not in SIDES:
             raise ValueError(f"{key} must be one of {', '.join(SIDES)}")
+
+
+def _import_edge(raw: dict[str, Any], sid: str, nodes: dict[str, Shape]) -> Shape | None:
+    ends = _ends(raw)
+    _check_sides(raw)
     refs = [raw.get("fromNode"), raw.get("toNode")]
     if not all(isinstance(r, str) for r in refs):
         raise ValueError("fromNode and toNode must be texts")

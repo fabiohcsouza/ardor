@@ -270,6 +270,14 @@ def _shape(s: Any, pal: dict[str, str]) -> str:
             return _text(s, text, pal["foreground"], centered=False, inset=0) if text else ""
         case "image":
             return _image(s)
+        case "embed" | "file" | "frame" | "note" | "markdown":
+            return _panel(s, pal, color, text)
+    return _box(s, pal, color, text)
+
+
+def _panel(s: Any, pal: dict[str, str], color: str, text: str) -> str:
+    """The shapes drawn as a card or a frame."""
+    match s.type:
         case "embed":
             return _embed(s, pal, text)
         case "file":
@@ -278,8 +286,11 @@ def _shape(s: Any, pal: dict[str, str]) -> str:
             return _frame(s, pal, color, text)
         case "note":
             return _note(s, pal, color, text)
-        case "markdown":
-            return _markdown(s, pal, color, text)
+    return _markdown(s, pal, color, text)
+
+
+def _box(s: Any, pal: dict[str, str], color: str, text: str) -> str:
+    """A geometric shape with its label."""
     fill = _mix(color, pal["background"], 0.16) if s.fill else "none"
     return _outline(s, fill, color) + _label(s, pal, text)
 

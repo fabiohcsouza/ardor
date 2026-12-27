@@ -166,10 +166,21 @@ def _editor(prop: Property, value: Any) -> Node:
         case "date":
             return DatePicker(prop.show(value), placeholder=ask)
         case "select" | "person":
-            options = [(o, o) for o in prop.options]
-            return Select(value or None, options, placeholder=ask)
+            return Select(value or None, _own_labels(prop), placeholder=ask)
         case "multiselect":
-            return Combobox(list(value or ()), [(o, o) for o in prop.options], multi=True, placeholder=ask)
+            return Combobox(list(value or ()), _own_labels(prop), multi=True, placeholder=ask)
+        case _:
+            return _text_editor(prop, value, ask)
+
+
+def _own_labels(prop: Property) -> list[tuple[str, str]]:
+    """The options of a property, each one as its own label."""
+    return [(o, o) for o in prop.options]
+
+
+def _text_editor(prop: Property, value: Any, ask: str) -> Node:
+    """The editor of a property that is typed."""
+    match prop.type:
         case "number":
             return Input(prop.show(value), type="number", placeholder=ask, debounce=300)
         case "url":

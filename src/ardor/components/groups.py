@@ -164,6 +164,31 @@ class ItemActions(Node):
     kind = "item-actions"
 
 
+def _item_parts(
+    children: tuple[Any, ...],
+    title: str | None,
+    description: str | None,
+    icon: str | None,
+    media: Node | None,
+    actions: Iterable[Any] | Node,
+) -> list[Any]:
+    """The children of an `Item`, in order: icon or media, its own, the title and description, the actions."""
+    parts: list[Any] = []
+    if icon:
+        parts.append(ItemMedia(Icon(icon), variant="icon"))
+    elif media is not None:
+        parts.append(ItemMedia(media))
+    parts += children
+    if title is not None or description is not None:
+        text: list[Node] = [ItemTitle(title)] if title is not None else []
+        text += [ItemDescription(description)] if description is not None else []
+        parts.append(ItemContent(*text))
+    acts = [actions] if isinstance(actions, Node) else list(actions)
+    if acts:
+        parts.append(ItemActions(*acts))
+    return parts
+
+
 class Item(Node):
     """List row with media, title, description and actions. `on_click` makes it clickable (Enter/Space too).
 
@@ -202,19 +227,7 @@ class Item(Node):
             raise ValueError(
                 f"Item: inset and actions_on_hover must be True or False, got {inset!r}, {actions_on_hover!r}"
             )
-        parts: list[Any] = []
-        if icon:
-            parts.append(ItemMedia(Icon(icon), variant="icon"))
-        elif media is not None:
-            parts.append(ItemMedia(media))
-        parts += children
-        if title is not None or description is not None:
-            text: list[Node] = [ItemTitle(title)] if title is not None else []
-            text += [ItemDescription(description)] if description is not None else []
-            parts.append(ItemContent(*text))
-        acts = [actions] if isinstance(actions, Node) else list(actions)
-        if acts:
-            parts.append(ItemActions(*acts))
+        parts = _item_parts(children, title, description, icon, media, actions)
         super().__init__(
             *parts, variant=variant, size=size, inset=inset or None, actions_on_hover=actions_on_hover or None, **props
         )

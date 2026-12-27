@@ -34,6 +34,15 @@ def groupable(field: DataField) -> bool:
     return field.type == "select" or (field.type == "relation" and not field.many)
 
 
+def _width_pairs(widths: Any) -> tuple[tuple[str, int], ...]:
+    """`widths` (a dict or `(field, px)` pairs) as checked pairs."""
+    pairs = widths.items() if isinstance(widths, Mapping) else widths
+    out = tuple((str(name), width) for name, width in pairs)
+    if not all(isinstance(w, int) and not isinstance(w, bool) and 0 < w <= MAX_WIDTH for _, w in out):
+        raise ValueError(f"a width is a whole number of px from 1 to {MAX_WIDTH}")
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class ViewSpec:
     """One way to show the rows of a `DataView`. `kind` is `table`, `board`, `list`, `gallery` or `calendar`.
@@ -79,13 +88,13 @@ class ViewSpec:
             raise ValueError(f"unknown view {self.kind!r}; use {', '.join(VIEW_ICONS)}")
         for name in ("fields", "hidden", "order"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
-        pairs = self.widths.items() if isinstance(self.widths, Mapping) else self.widths
-        widths = tuple((str(name), width) for name, width in pairs)
-        if not all(isinstance(w, int) and not isinstance(w, bool) and 0 < w <= MAX_WIDTH for _, w in widths):
-            raise ValueError(f"a width is a whole number of px from 1 to {MAX_WIDTH}")
-        object.__setattr__(self, "widths", widths)
+        object.__setattr__(self, "widths", _width_pairs(self.widths))
         if len(set(self.order)) != len(self.order) or len(set(self.hidden)) != len(self.hidden):
             raise ValueError("hidden and order list each field once")
+        self._check_choices()
+
+    def _check_choices(self) -> None:
+        """The options that take one of a fixed list."""
         for value, allowed, what in ((self.scale, ("", *SCALES), "scale"), (self.chart, CHARTS, "chart")):
             if value not in allowed:
                 raise ValueError(f"{what} must be one of {', '.join(a for a in allowed if a)}")

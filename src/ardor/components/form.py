@@ -148,6 +148,22 @@ def _field_size(size: str) -> str | None:
     return None if size == "md" else size
 
 
+def _mask_list(mask: str | tuple[str, ...] | None) -> tuple[str, ...]:
+    """`mask=` (a mask, a shortcut name or several masks) as a tuple of masks."""
+    masks = _MASKS.get(mask, mask) if isinstance(mask, str) else mask
+    return (masks,) if isinstance(masks, str) else tuple(masks or ())
+
+
+def _mask_prop(masks: tuple[str, ...]) -> str | list[str] | None:
+    if not masks:
+        return None
+    return masks[0] if len(masks) == 1 else list(masks)
+
+
+def _optional_icon(name: str | None) -> str | None:
+    return icon_svg(name) if name else None
+
+
 class Input(Node):
     """Text field. `Input(s.name)` binds to the `Field`; `on_submit` runs on Enter.
 
@@ -192,8 +208,7 @@ class Input(Node):
     ) -> None:
         if max_length is not None and max_length < 1:
             raise ValueError(f"max_length must be >= 1, got {max_length}")
-        masks = _MASKS.get(mask, mask) if isinstance(mask, str) else mask
-        masks = (masks,) if isinstance(masks, str) else tuple(masks or ())
+        masks = _mask_list(mask)
         current, setter = bind(target, kind="Input")
         clean = _mask_cleaner(masks) if masks else _clean_text
         shown = _mask_fit(str(current), masks) if masks else str(current)
@@ -207,13 +222,13 @@ class Input(Node):
             error=error,
             type=type,
             disabled=disabled,
-            icon=icon_svg(icon) if icon else None,
-            icon_right=icon_svg(icon_right) if icon_right else None,
+            icon=_optional_icon(icon),
+            icon_right=_optional_icon(icon_right),
             clearable=True if clearable else None,
             readonly=True if readonly else None,
             max_length=max_length,
             autocomplete=autocomplete,
-            mask=(masks[0] if len(masks) == 1 else list(masks)) if masks else None,
+            mask=_mask_prop(masks),
             size=_field_size(size),
             **props,
         )
@@ -261,6 +276,13 @@ class TextArea(Node):
         self.on("change", on_change or setter, value, clean=_clean_text, echo=on_change is None or "leave")
 
 
+def _check_number_range(step: float, minimum: float | None, maximum: float | None) -> None:
+    if step <= 0:
+        raise ValueError("step must be positive")
+    if minimum is not None and maximum is not None and minimum > maximum:
+        raise ValueError("min must not be greater than max")
+
+
 class Number(Node):
     """Number with minimum, maximum and step. An integer `step` produces `int`; a fractional one produces `float`.
     `size` is `"sm"`, `"md"` or `"lg"`, like `Input`."""
@@ -284,10 +306,7 @@ class Number(Node):
         size: Size = "md",
         **props: Any,
     ) -> None:
-        if step <= 0:
-            raise ValueError("step must be positive")
-        if min is not None and max is not None and min > max:
-            raise ValueError("min must not be greater than max")
+        _check_number_range(step, min, max)
         integer = (
             isinstance(step, int) and (min is None or isinstance(min, int)) and (max is None or isinstance(max, int))
         )
@@ -513,6 +532,17 @@ class ToggleGroup(Node):
 # ---------------------------------------------------------------- continuous value and structured text
 
 
+def _slider_value(current: Any, lowest: float) -> tuple[Any, bool]:
+    """What the slider shows and whether it is a range (`(low, high)`, sorted)."""
+    if not isinstance(current, (tuple, list)):
+        return lowest if current is None else current, False
+    if len(current) != 2:
+        raise ValueError("range slider expects (low, high)")
+    first: Any = current[0]
+    second: Any = current[1]
+    return [first, second] if first <= second else [second, first], True
+
+
 class Slider(Node):
     """Native slider (`input` on every move). `(low, high)` becomes two thumbs; sends a sorted tuple.
 
@@ -545,17 +575,7 @@ class Slider(Node):
             raise ValueError("min must not be greater than max")
         integer = isinstance(step, int) and isinstance(min, int) and isinstance(max, int)
         current, setter = bind(target, kind="Slider")
-        shown: Any
-        if isinstance(current, (tuple, list)):
-            span = True
-            if len(current) != 2:
-                raise ValueError("range slider expects (low, high)")
-            first: Any = current[0]
-            second: Any = current[1]
-            shown = [first, second] if first <= second else [second, first]
-        else:
-            span = False
-            shown = min if current is None else current
+        shown, span = _slider_value(current, min)
 
         def clean(data: Any) -> Any:
             return _clean_slider(data, min, max, span=span, integer=integer)

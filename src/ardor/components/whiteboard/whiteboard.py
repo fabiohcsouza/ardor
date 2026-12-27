@@ -253,11 +253,16 @@ def _merge(items: tuple[Shape, ...], data: Any, dropped: Collection[str] = ()) -
     if gone is not None:
         order, delta = _late(items, order, delta, gone, set(again) & set(dropped))
     sent = _sent(now, delta)
-    if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
+    _check_order(order, now, sent)
+    return [sent[i] if i in sent else now[i] for i in order]
+
+
+def _check_order(order: Any, now: dict[str, Shape], sent: dict[str, Shape]) -> None:
+    """Each id of `order` once, all of them known, and every sent shape in it."""
+    if not _all_texts(order) or len(set(order)) != len(order):
         raise ValueError("`order` must list each shape id once")
     if unknown := [i for i in order if i not in now and i not in sent] or [i for i in sent if i not in order]:
         raise ValueError(f"shape id {unknown[0]!r:.40} is not on the board or not in `order`")
-    return [sent[i] if i in sent else now[i] for i in order]
 
 
 def _envelope(data: Any) -> tuple[Any, list[Any], list[Any] | None, list[Any]]:
@@ -265,12 +270,21 @@ def _envelope(data: Any) -> tuple[Any, list[Any], list[Any] | None, list[Any]]:
     if not isinstance(data, dict) or set(data) - {"gone", "again"} != {"order", "shapes"}:
         raise ValueError("invalid change")
     order, delta, gone, again = data["order"], data["shapes"], data.get("gone"), data.get("again", [])
-    lists = [part for part in (order, delta, gone) if part is not None] + [again]
-    if delta is None or (order is None and gone is None) or any(not isinstance(p, list) for p in lists):
-        raise ValueError("invalid change")
-    if max(len(part) for part in lists) > MAX_SHAPES or not all(isinstance(i, str) for i in (*(gone or ()), *again)):
+    if not _parts_ok(order, delta, gone, again):
         raise ValueError("invalid change")
     return order, delta, gone, again
+
+
+def _parts_ok(order: Any, delta: Any, gone: Any, again: Any) -> bool:
+    """`shapes` and one of `order` or `gone` are there, all are lists within the limit and the ids are texts."""
+    lists = [part for part in (order, delta, gone) if part is not None] + [again]
+    if delta is None or (order is None and gone is None) or any(not isinstance(p, list) for p in lists):
+        return False
+    return len(max(lists, key=len)) <= MAX_SHAPES and _all_texts((*(gone or ()), *again))
+
+
+def _all_texts(items: Any) -> bool:
+    return all(isinstance(i, str) for i in items)
 
 
 def _late(
@@ -338,6 +352,19 @@ def _file_opener(items: tuple[Shape, ...]) -> Callable[[Any], Shape]:
     return clean
 
 
+def _shape_props(items: tuple[Shape, ...]) -> dict[str, Any]:
+    """The shapes as the page draws them, with the Markdown of the cards already rendered."""
+    return {
+        "shapes": [s.to_json() for s in items],
+        "html": {s.id: render_markdown(s.text) for s in items if s.type == "markdown"} or None,
+    }
+
+
+def _check_child_keys(children: Any) -> None:
+    if any(c.key is None for c in children):
+        raise ValueError("Whiteboard children need a `key`, the one an `embed` shape names")
+
+
 class Whiteboard(Node):
     """Infinite whiteboard: toolbar, colors, pan and zoom, selection, undo, text editing, connectors, groups, layers.
 
@@ -389,8 +416,7 @@ class Whiteboard(Node):
         items = _check_all(current or ())
         super().__init__(
             *children,
-            shapes=[s.to_json() for s in items],
-            html={s.id: render_markdown(s.text) for s in items if s.type == "markdown"} or None,
+            **_shape_props(items),
             view=None if view is None else list(check_view(view)),
             tool=tool,
             readonly=True if readonly else None,
@@ -401,8 +427,7 @@ class Whiteboard(Node):
             limits={"body": MAX_BODY, "image": MAX_IMAGE_BYTES, "src": MAX_SRC, "total": MAX_TOTAL_SRC},
             **props,
         )
-        if any(c.key is None for c in self.children):
-            raise ValueError("Whiteboard children need a `key`, the one an `embed` shape names")
+        _check_child_keys(self.children)
         self._took: str | None = None  # the last change of the page that arrived
         self._added: set[str] = set()  # ids the page added since the app last changed the board
         # those the app did not keep, while the page may tell them again

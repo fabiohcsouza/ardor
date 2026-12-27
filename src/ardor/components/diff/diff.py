@@ -156,6 +156,19 @@ def _review(
     return out
 
 
+def _check_view(mode: str, context: int) -> None:
+    if mode not in ("unified", "split"):
+        raise ValueError(f"Diff: mode must be 'unified' or 'split', got {mode!r}")
+    if isinstance(context, bool) or not isinstance(context, int) or context < 0:
+        raise ValueError(f"Diff: context must be an integer >= 0, got {context!r}")
+
+
+def _line_counts(rows: list[dict[str, Any]]) -> tuple[int, int]:
+    """Added and removed lines, those inside folds included."""
+    flat = [r for row in rows for r in (row["rows"] if row["k"] == "fold" else [row])]
+    return sum(r["k"] == "add" for r in flat), sum(r["k"] == "del" for r in flat)
+
+
 class Diff(Node):
     """Difference between `before` and `after` (text or code), with line numbers of both versions.
 
@@ -195,24 +208,21 @@ class Diff(Node):
         comments: Iterable[DiffComment] = (),
         **props: Any,
     ) -> None:
-        if mode not in ("unified", "split"):
-            raise ValueError(f"Diff: mode must be 'unified' or 'split', got {mode!r}")
-        if isinstance(context, bool) or not isinstance(context, int) or context < 0:
-            raise ValueError(f"Diff: context must be an integer >= 0, got {context!r}")
+        _check_view(mode, context)
         old, new = before.splitlines(), after.splitlines()
         hunks = hunks_of(old, new)
         marks = decisions(resolved, len(hunks))
         review = bool(on_accept or on_reject or marks)
         notes = threads(comments, len(old), len(new))
         rows = _collapse(_review(_flat_rows(before, after, language), hunks if review else [], marks, notes), context)
-        flat = [r for row in rows for r in (row["rows"] if row["k"] == "fold" else [row])]
+        added, removed = _line_counts(rows)
         super().__init__(
             rows=rows,
             mode=mode,
             wrap=bool(wrap),
             filename=filename or None,
-            added=sum(r["k"] == "add" for r in flat),
-            removed=sum(r["k"] == "del" for r in flat),
+            added=added,
+            removed=removed,
             copy=after,
             note=_hidden_change(before, after),
             accept=on_accept is not None or None,

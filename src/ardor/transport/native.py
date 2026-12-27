@@ -139,6 +139,20 @@ class NativeTransport:
         match action:
             case "set_title":
                 w.set_title(str(arg))
+            case "minimize" | "maximize" | "restore" | "toggle_maximize" | "focus":
+                self._resize(w, action)
+            case "hide":
+                w.hide()
+            case "show":
+                w.show()
+            case "fullscreen":
+                w.toggle_fullscreen()
+            case "on_top" | "off_top":
+                w.on_top = action == "on_top"
+
+    def _resize(self, w: Any, action: str) -> None:
+        """The actions on the size of the window."""
+        match action:
             case "minimize":
                 w.minimize()
             case "maximize":
@@ -150,14 +164,6 @@ class NativeTransport:
             case "focus":  # shortcut: pywebview has no "bring to front"; restore does it on Qt
                 if not self.maximized:
                     w.restore()
-            case "hide":
-                w.hide()
-            case "show":
-                w.show()
-            case "fullscreen":
-                w.toggle_fullscreen()
-            case "on_top" | "off_top":
-                w.on_top = action == "on_top"
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         _open_path(Path(path), reveal=reveal)
@@ -487,6 +493,52 @@ def _ghost(win: webview.Window, headless: bool) -> None:
     win.events.before_load += show
 
 
+def _main_window(
+    app: App[Any], session: Session, transport: NativeTransport, screenshot: str | Path | None
+) -> webview.Window | None:
+    menus: tuple[Menu, ...] = app.menu
+    return webview.create_window(
+        app.title,
+        STATIC.joinpath("index.html").as_uri(),
+        **_out_of_sight(transport.headless),
+        text_select=True,
+        width=app.size[0],
+        height=app.size[1],
+        min_size=app.size if screenshot else app.min_size,  # the photo must come out at the requested size
+        menu=_menu(menus, session) if menus else [],
+        background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
+        confirm_close=app.confirm_close,
+        frameless=app.frameless,
+        easy_drag=False,  # drags only by the TitleBar (.pywebview-drag-region), not the whole window
+    )
+
+
+def _wire_window(win: webview.Window, session: Session, transport: NativeTransport) -> None:
+    """Connect the page and the events of the window to the session."""
+    win.expose(*bridge(session))
+    transport.attach(win)
+    _listen_drops(win, session)
+    _ghost(win, transport.headless)
+    _allow_remote(win)
+    # on_close runs with the window still open; returning False cancels the close
+    win.events.closing += session.close
+    win.events.closed += session.close_windows  # closing the main one closes the others
+
+
+def _driver(
+    driver: Callable[[NativeTransport], None] | None,
+    smoke: float | None,
+    screenshot: str | Path | None,
+    end: Callable[[], None],
+) -> Callable[[NativeTransport], None] | None:
+    """What runs with the window open: the screenshot, else the smoke test, else the caller's `driver`."""
+    if screenshot is not None:
+        return partial(_screenshot, path=Path(screenshot), end=end)
+    if smoke is not None:
+        return partial(_smoke, seconds=smoke, end=end)
+    return driver
+
+
 def run_native(
     app: App[Any],
     *,
@@ -508,36 +560,11 @@ def run_native(
     session = Session(app, transport)
     if app.dev:
         reload.watch(session)
-    menus: tuple[Menu, ...] = app.menu
-    win = webview.create_window(
-        app.title,
-        STATIC.joinpath("index.html").as_uri(),
-        **_out_of_sight(transport.headless),
-        text_select=True,
-        width=app.size[0],
-        height=app.size[1],
-        min_size=app.size if screenshot else app.min_size,  # the photo must come out at the requested size
-        menu=_menu(menus, session) if menus else [],
-        background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
-        confirm_close=app.confirm_close,
-        frameless=app.frameless,
-        easy_drag=False,  # drags only by the TitleBar (.pywebview-drag-region), not the whole window
-    )
+    win = _main_window(app, session, transport, screenshot)
     if win is not None:
-        win.expose(*bridge(session))
-        transport.attach(win)
-        _listen_drops(win, session)
-        _ghost(win, transport.headless)
-        _allow_remote(win)
-        win.events.closing += (
-            session.close
-        )  # on_close runs with the window still open; returning False cancels the close
-        win.events.closed += session.close_windows  # closing the main one closes the others
+        _wire_window(win, session, transport)
     gui = "qt" if sys.platform.startswith("linux") else None
-    if smoke is not None:
-        driver = partial(_smoke, seconds=smoke, end=session.quit)
-    if screenshot is not None:
-        driver = partial(_screenshot, path=Path(screenshot), end=session.quit)
+    driver = _driver(driver, smoke, screenshot, session.quit)
     if driver is None:
         # DevTools opens a remote debugging port on localhost: only on explicit request, not with every --dev
         webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1", icon=app.icon)

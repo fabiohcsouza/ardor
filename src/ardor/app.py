@@ -194,8 +194,7 @@ class App[S: State]:
         self.prefs = Prefs(store)
         self.data = Prefs(store, file=DATA_FILE, max_bytes=DATA_MAX_BYTES)
         self.theme = self.prefs.theme or theme  # what the user chose last wins over the app's default
-        if toast_position not in TOAST_POSITIONS:
-            raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
+        _check_toast_position(toast_position)
         self.density = density
         self.labels = check_keys(labels or {})  # the app's own text for the library's labels
         # `locale`: a `Locale` or a preset name such as "pt-BR"; the one the user chose last wins
@@ -204,8 +203,8 @@ class App[S: State]:
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
         self.base = _app_dir(layout or next(iter(self.pages.values()), view))
-        self.css = [_load(c, self.base) for c in css]
-        self.js = [_load(j, self.base) for j in js]
+        self.css = _load_all(css, self.base)
+        self.js = _load_all(js, self.base)
         self.menu = tuple(menu)
         self.menu_keys = _menu_keys(self.menu)
         self.keys = self.menu_keys | _keymap(keys or {})
@@ -214,8 +213,7 @@ class App[S: State]:
         # the handler calls `keep_open()` to keep the window open (native)
         # the window waits for it: keep it short and hand slow work (a network stop) to a thread, or the window freezes
         self.confirm_close = confirm_close  # native only: the system asks before closing the window
-        if tray is not None and not isinstance(tray, Tray):
-            raise TypeError(f"tray= takes a Tray, got {tray!r}")
+        _check_tray(tray)
         self.tray = tray  # the system tray icon (Linux with Qt only); see `Tray`
         # the window and taskbar icon: .ico on Windows, .png elsewhere (Qt also reads .svg); None keeps the default
         self.icon = _icon_path(icon)
@@ -228,9 +226,7 @@ class App[S: State]:
         self.workers = workers  # threads of the `background()` pool; file dialogs have their own
         self.media = media_folders(media)  # the folders `media_url()` may serve
         self._session: Session | None = None  # the running session (`post` needs it); the transports create it
-        self._theme_css = theme_css(self.tokens, self.tokens_dark)
-        for warning in contrast_warnings(self.tokens, self.tokens_dark):
-            log.warning(warning)
+        self._theme_css = _checked_theme_css(self.tokens, self.tokens_dark)
 
     def start_at(self, page: str) -> None:
         """Make `page` the one the app opens on (`App(pages=...)`); an unknown name raises `ValueError`."""
@@ -307,16 +303,8 @@ class App[S: State]:
             return self.state
         args = _parse_args()
         web = args.web if web is None else web
-        self.dev = self.dev or args.dev
-        if args.size:
-            self.size = args.size
-        if args.theme:
-            self.theme = args.theme
-        if args.page is not None:
-            self.start_at(args.page)
-        smoke = args.smoke if smoke is None else smoke
-        screenshot = args.screenshot if screenshot is None else screenshot
-        headless = (args.headless if headless is None else headless) or bool(screenshot)
+        self._apply_args(args)
+        smoke, headless, screenshot = _run_options(args, smoke, headless, screenshot)
         logging.basicConfig(level=logging.INFO if self.dev else logging.WARNING, format="%(message)s")
         if sys.platform == "android":
             from .transport.phone import run_phone
@@ -329,6 +317,16 @@ class App[S: State]:
         from .transport.native import run_native
 
         return cast("S", run_native(self, smoke=smoke, headless=headless, screenshot=screenshot))
+
+    def _apply_args(self, args: argparse.Namespace) -> None:
+        """What the command line sets on the app."""
+        self.dev = self.dev or args.dev
+        if args.size:
+            self.size = args.size
+        if args.theme:
+            self.theme = args.theme
+        if args.page is not None:
+            self.start_at(args.page)
 
 
 def _paged[S: State](layout: Callable[[S], Any] | None) -> Callable[[S], Any]:
@@ -389,6 +387,38 @@ def _icon_path(icon: str | PathLike[str] | None) -> str | None:
 def _check_workers(workers: object) -> None:
     if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
         raise ValueError(f"workers must be a number of threads, 1 or more, got {workers!r}")
+
+
+def _check_toast_position(position: str) -> None:
+    if position not in TOAST_POSITIONS:
+        raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {position!r}")
+
+
+def _load_all(items: Iterable[str], base: Path) -> list[str]:
+    return [_load(item, base) for item in items]
+
+
+def _check_tray(tray: object) -> None:
+    if tray is not None and not isinstance(tray, Tray):
+        raise TypeError(f"tray= takes a Tray, got {tray!r}")
+
+
+def _checked_theme_css(tokens: Mapping[str, str], tokens_dark: Mapping[str, str]) -> str:
+    """The CSS of the app's tokens; a pair of colors with low contrast is logged."""
+    css = theme_css(tokens, tokens_dark)
+    for warning in contrast_warnings(tokens, tokens_dark):
+        log.warning(warning)
+    return css
+
+
+def _run_options(
+    args: argparse.Namespace, smoke: float | None, headless: bool | None, screenshot: str | Path | None
+) -> tuple[float | None, bool, str | Path | None]:
+    """`smoke`, `headless` and `screenshot` of `run()`: what the code passed wins over the command line."""
+    smoke = args.smoke if smoke is None else smoke
+    screenshot = args.screenshot if screenshot is None else screenshot
+    headless = (args.headless if headless is None else headless) or bool(screenshot)
+    return smoke, headless, screenshot
 
 
 def _size(text: str) -> tuple[int, int]:

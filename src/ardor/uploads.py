@@ -87,6 +87,26 @@ class _Pending:
     touched: float = 0.0  # when it began, or when its last chunk came
 
 
+def _asked(files: Any, limit: int) -> list[tuple[str, int]]:
+    """The `(safe name, size)` of each file the page wants to send, checked against `limit`."""
+    if not isinstance(files, list) or not 0 < len(files) <= MAX_FILES:
+        raise UploadError(HTTPStatus.BAD_REQUEST, f"from 1 to {MAX_FILES} files expected")
+    asked = []
+    for item in files:
+        size = item.get("size") if isinstance(item, dict) else None
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise UploadError(HTTPStatus.BAD_REQUEST, "size expected")
+        if size > limit:
+            raise UploadError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"larger than {_size_text(limit)}")
+        asked.append((safe_name(item.get("name")), size))
+    return asked
+
+
+def _all_received(node: int, items: list[_Pending | None]) -> bool:
+    """Every upload exists, belongs to `node` and has all its bytes."""
+    return all(i is not None and i.node == node and i.received == i.size for i in items)
+
+
 class Uploads:
     """The files being received, and those received, of one `--web` run."""
 
@@ -129,16 +149,7 @@ class Uploads:
         raise UploadError(HTTPStatus.NOT_FOUND, "not found")
 
     def _begin(self, node: int, files: Any, limit: int) -> list[str]:
-        if not isinstance(files, list) or not 0 < len(files) <= MAX_FILES:
-            raise UploadError(HTTPStatus.BAD_REQUEST, f"from 1 to {MAX_FILES} files expected")
-        asked = []
-        for item in files:
-            size = item.get("size") if isinstance(item, dict) else None
-            if isinstance(size, bool) or not isinstance(size, int) or size < 0:
-                raise UploadError(HTTPStatus.BAD_REQUEST, "size expected")
-            if size > limit:
-                raise UploadError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"larger than {_size_text(limit)}")
-            asked.append((safe_name(item.get("name")), size))
+        asked = _asked(files, limit)
         with self._lock:
             self._expire()
             if self._total + sum(size for _, size in asked) > MAX_SESSION_BYTES:
@@ -175,16 +186,20 @@ class Uploads:
             raise UploadError(HTTPStatus.BAD_REQUEST, f"from 1 to {MAX_FILES} files expected")
         with self._lock:
             items = [self._pending.get(i) for i in ids]
-            if len(set(ids)) != len(ids) or any(i is None or i.node != node or i.received != i.size for i in items):
-                for upload in ids:
-                    if (item := self._pending.get(upload)) and item.node == node:
-                        self._forget(upload)
+            if len(set(ids)) != len(ids) or not _all_received(node, items):
+                self._forget_of(node, ids)
                 raise UploadError(HTTPStatus.BAD_REQUEST, "upload incomplete")
             for upload in ids:
                 del self._pending[upload]  # delivered once: the ids are spent, the files stay until released or the end
             kept = [i for i in items if i]
             self._delivered.update({i.path.resolve(): i.size for i in kept})
             return [str(i.path) for i in kept]
+
+    def _forget_of(self, node: int, ids: list[str]) -> None:
+        """Forget those of `ids` that are pending for this node. The lock must be held."""
+        for upload in ids:
+            if (item := self._pending.get(upload)) and item.node == node:
+                self._forget(upload)
 
     def owned(self, path: str | os.PathLike[str]) -> Path:
         """The real path of a file this run delivered and nobody released; `ValueError` for any other."""

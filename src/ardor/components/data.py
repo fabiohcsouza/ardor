@@ -173,6 +173,15 @@ def _shown_columns(
     )
 
 
+def _menu_icons() -> dict[str, str]:
+    return {name: icon_svg(icon) for name, icon in _MENU_ICONS.items()}
+
+
+def _typed_filters(filters: Mapping[str, str], names: set[str]) -> dict[str, str]:
+    """The texts typed in the columns that are shown."""
+    return {k: v for k, v in filters.items() if k in names and v}
+
+
 def _header_props(
     names: set[str],
     filters: Mapping[str, str] | None,
@@ -183,17 +192,45 @@ def _header_props(
     can_reorder: bool,
 ) -> dict[str, Any]:
     """Props of the header: drag to reorder and, with `filters`, the column menu."""
-    icons = None
-    if filters is not None or can_reorder:
-        icons = {name: icon_svg(icon) for name, icon in _MENU_ICONS.items()}
+    icons = _menu_icons() if filters is not None or can_reorder else None
     props: dict[str, Any] = {"reorder": can_reorder or None, "menu_icons": icons}
     if filters is None:
         return props | {"filters": None, "hide": None, "facets": None, "picks": None}
     return props | {
-        "filters": {k: v for k, v in filters.items() if k in names and v},
+        "filters": _typed_filters(filters, names),
         "hide": can_hide or None,
         "facets": {k: [list(pair) for pair in v] for k, v in facets.items()},
-        "picks": {k: list(v) for k, v in (picks or {}).items() if k in facets and v},
+        "picks": _ticked(picks, facets),
+    }
+
+
+def _ticked(
+    picks: Mapping[str, Sequence[str]] | None, facets: Mapping[str, Sequence[tuple[str, int]]]
+) -> dict[str, list[str]]:
+    """The ticked values of the columns that have a list of values."""
+    return {k: list(v) for k, v in (picks or {}).items() if k in facets and v}
+
+
+def _check_ids(ids: Sequence[int] | None, rows: int) -> None:
+    if ids is not None and len(ids) != rows:
+        raise ValueError("`ids` must have one entry per row")
+
+
+def _sortable_names(cols: tuple[TableColumn, ...]) -> set[str]:
+    return {col.name for col in cols if col.sortable}
+
+
+def _shown_facets(
+    facets: Mapping[str, Sequence[tuple[str, int]]] | None, names: set[str]
+) -> dict[str, Sequence[tuple[str, int]]]:
+    """The facets of the columns that are shown."""
+    return {k: v for k, v in (facets or {}).items() if k in names}
+
+
+def _row_menu_props(menu: tuple[MenuEntry, ...]) -> dict[str, Any]:
+    return {
+        "actions": _menu_data(menu) if menu else None,
+        "actions_icon": icon_svg("ellipsis") if menu else None,
     }
 
 
@@ -250,16 +287,15 @@ class Table(Node):
     ) -> None:
         cols = tuple(columns)
         data: Any = rows if isinstance(rows, (list, tuple)) else tuple(rows)
-        if ids is not None and len(ids) != len(data):
-            raise ValueError("`ids` must have one entry per row")
+        _check_ids(ids, len(data))
         version = current_builder().table_version(data)
         current_sort, setter = bind(sort, kind="Table")
-        sortable = {col.name for col in cols if col.sortable}
+        sortable = _sortable_names(cols)
         sort_prop = _sort_prop(current_sort, sortable)
         menu = tuple(actions)
         self.shown = _shown_columns(cols, hidden, order)
         names = {col.name for _, col in self.shown}
-        shown_facets = {k: v for k, v in (facets or {}).items() if k in names}
+        shown_facets = _shown_facets(facets, names)
         super().__init__(
             count=len(data),
             columns=[col.to_json() for _, col in self.shown],
@@ -269,8 +305,7 @@ class Table(Node):
             selected=selected,
             sort=list(sort_prop) if sort_prop is not None else None,
             checked=None if checked is None else list(checked),
-            actions=_menu_data(menu) if menu else None,
-            actions_icon=icon_svg("ellipsis") if menu else None,
+            **_row_menu_props(menu),
             fit=fit or None,
             **_header_props(
                 names,

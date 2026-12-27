@@ -29,30 +29,42 @@ _EOF = object()
 type Done = Callable[[Any], None]
 
 
-def read_frame(stream: IO[bytes]) -> Any:
-    """The next message (a dict), `None` for a frame that was dropped, `_EOF` at the end of the stream."""
+def _content_length(stream: IO[bytes]) -> Any:
+    """Read the header lines: the `Content-Length` (`None` without a usable one), `_EOF` at the end of the stream."""
     length = None
     while True:
         line = stream.readline(HEADER_MAX)
         if not line:
             return _EOF
         if not line.strip():
-            break
+            return length
         name, _, value = line.partition(b":")
         if name.strip().lower() == b"content-length":
             with suppress(ValueError):
                 length = int(value.strip())
+
+
+def _skip(stream: IO[bytes], length: int) -> Any:
+    """Read past a body that is not wanted: `None`, or `_EOF` when the stream ends inside it."""
+    while length > 0:
+        chunk = stream.read(min(length, SKIP_CHUNK))
+        if not chunk:
+            return _EOF
+        length -= len(chunk)
+    return None
+
+
+def read_frame(stream: IO[bytes]) -> Any:
+    """The next message (a dict), `None` for a frame that was dropped, `_EOF` at the end of the stream."""
+    length = _content_length(stream)
+    if length is _EOF:
+        return _EOF
     if length is None or length < 0:
         log.warning("language server: a frame without Content-Length was dropped")
         return None
     if length > MESSAGE_MAX:
         log.warning("language server: a message of %d bytes was dropped (limit %d)", length, MESSAGE_MAX)
-        while length > 0:
-            chunk = stream.read(min(length, SKIP_CHUNK))
-            if not chunk:
-                return _EOF
-            length -= len(chunk)
-        return None
+        return _skip(stream, length)
     body = stream.read(length)
     if len(body) < length:
         return _EOF

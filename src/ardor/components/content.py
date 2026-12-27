@@ -184,6 +184,13 @@ class Avatar(Node):
         super().__init__(src=src, initials=_initials(name), name=name, size=size, **props)
 
 
+def _more_avatar(hidden: tuple[Avatar, ...], size: AvatarSize | None) -> Node:
+    """The "+N" of an `AvatarGroup`, with the names of the hidden ones as a hint."""
+    names = ", ".join(a.props["name"] for a in hidden if a.props.get("name"))
+    more = Avatar(name=f"+{len(hidden)}", size=size or "md", focusable=bool(names) or None)  # Tab shows the hint
+    return Tooltip(more, names) if names else more
+
+
 class AvatarGroup(Node):
     """Overlapping avatars: `AvatarGroup(Avatar(...), Avatar(...), max=4, size="sm")`.
 
@@ -204,11 +211,7 @@ class AvatarGroup(Node):
         shown, hidden = avatars[:max], avatars[max:]
         children: list[Node] = list(shown)
         if hidden:
-            names = ", ".join(a.props["name"] for a in hidden if a.props.get("name"))
-            more = Avatar(
-                name=f"+{len(hidden)}", size=size or "md", focusable=bool(names) or None
-            )  # Tab shows the hint
-            children.append(Tooltip(more, names) if names else more)
+            children.append(_more_avatar(hidden, size))
         super().__init__(*children, **props)
 
 

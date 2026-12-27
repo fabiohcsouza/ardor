@@ -16,6 +16,14 @@ ASC, DESC = "asc", "desc"
 MAX_SORTS = 5  # sort keys a query may hold
 
 
+def _sort_key(item: Any) -> SortKey:
+    """A field name (ascending) or a `(field, direction)` pair, checked."""
+    pair = (item, ASC) if isinstance(item, str) else tuple(item) if isinstance(item, (list, tuple)) else ()
+    if len(pair) != 2 or not isinstance(pair[0], str) or pair[1] not in (ASC, DESC):
+        raise ValueError(f"sort takes (field, {ASC!r} or {DESC!r}) pairs")
+    return (pair[0], pair[1])
+
+
 def normalize_sort(sort: Any, desc: bool = False) -> tuple[SortKey, ...]:
     """`sort` as `((field, "asc" | "desc"), ...)`. It may be one field name (`desc` says the direction: the first
     `DataQuery`), or a sequence of names and `(field, direction)` pairs."""
@@ -23,12 +31,7 @@ def normalize_sort(sort: Any, desc: bool = False) -> tuple[SortKey, ...]:
         return ()
     if isinstance(sort, str):
         return ((sort, DESC if desc else ASC),)
-    keys: list[SortKey] = []
-    for item in sort:
-        pair = (item, ASC) if isinstance(item, str) else tuple(item) if isinstance(item, (list, tuple)) else ()
-        if len(pair) != 2 or not isinstance(pair[0], str) or pair[1] not in (ASC, DESC):
-            raise ValueError(f"sort takes (field, {ASC!r} or {DESC!r}) pairs")
-        keys.append((pair[0], pair[1]))
+    keys = [_sort_key(item) for item in sort]
     names = [name for name, _ in keys]
     if len(set(names)) != len(names) or len(keys) > MAX_SORTS:
         raise ValueError(f"sort takes up to {MAX_SORTS} different fields")

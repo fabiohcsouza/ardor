@@ -73,6 +73,16 @@ def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable
     The position arrives counted among the visible cards; it leaves counted in the whole column, so the filter
     does not lose the hidden ones.
     """
+    card, target, index = _named_move(data, columns)
+    rest = [c for c in target.cards if c.id != card.id]
+    seen = [c for c in rest if shown(c)]
+    if not shown(card) or not _is_position(index, len(seen)):
+        raise ValueError("invalid card position")
+    return KanbanMove(card, target.id, _column_position(rest, seen, index))
+
+
+def _named_move(data: object, columns: tuple[KanbanColumn, ...]) -> tuple[KanbanCard, KanbanColumn, Any]:
+    """The card and the column the page names, and the position as it came."""
     if not isinstance(data, (list, tuple)) or len(data) != 3:
         raise ValueError("invalid card move")
     card_id, column_id, index = data
@@ -80,17 +90,18 @@ def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable
     target = next((col for col in columns if col.id == column_id), None)
     if not isinstance(card_id, str) or card_id not in cards or target is None:
         raise ValueError("unknown card or column")
-    rest = [c for c in target.cards if c.id != card_id]
-    seen = [c for c in rest if shown(c)]
-    if (
-        not shown(cards[card_id])
-        or isinstance(index, bool)
-        or not isinstance(index, int)
-        or not 0 <= index <= len(seen)
-    ):
-        raise ValueError("invalid card position")
-    full = rest.index(seen[index]) if index < len(seen) else (rest.index(seen[-1]) + 1 if seen else len(rest))
-    return KanbanMove(cards[card_id], target.id, full)
+    return cards[card_id], target, index
+
+
+def _is_position(index: object, length: int) -> bool:
+    return not isinstance(index, bool) and isinstance(index, int) and 0 <= index <= length
+
+
+def _column_position(rest: list[KanbanCard], seen: list[KanbanCard], index: int) -> int:
+    """The position among the visible cards as a position in the whole column."""
+    if index < len(seen):
+        return rest.index(seen[index])
+    return rest.index(seen[-1]) + 1 if seen else len(rest)
 
 
 def _clean_card(data: object, columns: tuple[KanbanColumn, ...], shown: Callable[[KanbanCard], bool]) -> KanbanCard:

@@ -317,6 +317,13 @@ def code_focus(key: str | int) -> None:
     send(_page_key(key), "focus")
 
 
+def _source(target: Any, value: str | None) -> Any:
+    """What the editor binds: `target`, or the fixed `value`."""
+    if target is not None and value is not None:
+        raise ValueError("CodeEditor: use target or value, not both")
+    return target if target is not None else value or ""
+
+
 class CodeEditor(Node):
     """Code editor on CodeMirror 6: `CodeEditor(Doc.text, language="app.py", key="main", on_save=Doc.save)`.
 
@@ -387,9 +394,7 @@ class CodeEditor(Node):
         label: str | None = None,
         **props: Any,
     ) -> None:
-        if target is not None and value is not None:
-            raise ValueError("CodeEditor: use target or value, not both")
-        text, setter = bind(target if target is not None else value or "", kind="CodeEditor")
+        text, setter = bind(_source(target, value), kind="CodeEditor")
         hooks = {"hover": on_hover, "complete": on_complete, "definition": on_definition}
         if any(hooks.values()) and key is None:
             raise ValueError("CodeEditor: a hook (on_hover, on_complete, on_definition) needs key=")
@@ -415,6 +420,9 @@ class CodeEditor(Node):
             self.on("change", on_change or _clean_handler(clean_code, setter), clean=clean_code)
         self.on("save", on_save, clean=clean_code)
         self.on("cursor", on_cursor, clean=_cursor)
+        self._wire_hooks(hooks)
+
+    def _wire_hooks(self, hooks: dict[str, Callable[..., Any] | None]) -> None:
         converts = {"hover": _hover_answer, "complete": _complete_answer, "definition": _definition_answer}
         for what, fn in hooks.items():
             if fn is not None and self.key is not None:
