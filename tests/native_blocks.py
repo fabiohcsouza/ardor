@@ -1925,31 +1925,6 @@ def paste_view_app_refused() -> App[Any]:
     return App(PastePair(), paste_pair_view(with_paste=False))
 
 
-PASTE_HELPERS = """window.srcEd = () => document.querySelector('[data-key=src]');
-window.tgtEd = () => document.querySelector('[data-key=tgt]');
-window.srcIds = () => [...srcEd().querySelectorAll('.ui-block')].map((d) => d.dataset.id);
-window.tgtIds = () => [...tgtEd().querySelectorAll('.ui-block')].map((d) => d.dataset.id);
-window.srcViews = () => [...srcEd().querySelectorAll('.ui-block[data-type=view]')].map((d) => d.dataset.id);
-window.tgtViews = () => [...tgtEd().querySelectorAll('.ui-block[data-type=view]')].map((d) => d.dataset.id);
-window.callsNow = () => document.querySelector('[data-key=calls]').textContent;
-// select one block in the editor `el`
-window.pickIn = (el, id) => { txtIn(el, id).focus(); key(txtIn(el, id), 'Escape'); };
-window.txtIn = (el, id) => el.querySelector(`[data-id="${id}"] .ui-block-text`);
-// copy/cut from a specific editor, paste into a specific element
-window.copyFrom = (el) => {
-  const dt = new DataTransfer();
-  el.dispatchEvent(new ClipboardEvent('copy', {clipboardData: dt, bubbles: true, cancelable: true}));
-  return dt;
-};
-window.cutFrom = (el) => {
-  const dt = new DataTransfer();
-  el.dispatchEvent(new ClipboardEvent('cut', {clipboardData: dt, bubbles: true, cancelable: true}));
-  return dt;
-};
-true
-"""
-
-
 def paste_view(page: Page) -> dict[str, Any]:
     """A view copied from editor A pastes into editor B; the paste handler receives the source key."""
     page.js(HELPERS)
