@@ -5,14 +5,16 @@ template: home.html
 home:
   name: ardor
   buttons:
-    - { label: Get started, href: start/install/ }
-    - { label: API reference, href: reference/ }
-    - { label: Components, href: components/ }
-    - { label: GitHub, href: "https://github.com/fabiohcsouza/ardor" }
-  picture:
-    light: components/previews/pictures/board.kanban_basic-light.png
-    dark: components/previews/pictures/board.kanban_basic-dark.png
-    alt: Kanban board built with ardor
+    - { label: Get started, href: start/install/, icon: lucide/rocket }
+    - { label: API reference, href: reference/, icon: lucide/code }
+    - { label: Components, href: components/, icon: lucide/layout-grid }
+    - { label: GitHub, href: "https://github.com/fabiohcsouza/ardor", icon: fontawesome/brands/github }
+  pictures:
+    - { light: components/previews/pictures/board.kanban_basic-light.png, dark: components/previews/pictures/board.kanban_basic-dark.png, alt: Kanban board built with ardor, caption: Kanban board }
+    - { light: components/previews/pictures/data.datatable_basic-light.png, dark: components/previews/pictures/data.datatable_basic-dark.png, alt: Data table built with ardor, caption: Data table }
+    - { light: components/previews/pictures/chat.chat_basic-light.png, dark: components/previews/pictures/chat.chat_basic-dark.png, alt: Chat built with ardor, caption: Chat }
+    - { light: components/previews/pictures/blocks.editor_split-light.png, dark: components/previews/pictures/blocks.editor_split-dark.png, alt: Markdown editor beside its preview built with ardor, caption: Markdown editor beside its preview }
+    - { light: components/previews/pictures/charts.bar_export-light.png, dark: components/previews/pictures/charts.bar_export-dark.png, alt: Bar chart built with ardor, caption: Bar chart }
   highlights_title: Features
   highlights:
     - icon: lucide/monitor
@@ -40,8 +42,6 @@ project:
 ```bash
 uvx --from pyardor demo
 ```
-
-![Slideshow of apps built with ardor: showcase, store admin, project board, server monitor, data table and charts](../assets/images/slides.webp)
 
 More commands in [Install](start/install.md).
 
