@@ -16,7 +16,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "zensical.toml"
 MERMAID = Path("src/ardor/libs/mermaid")  # the diagrams are drawn by the copy in the package, not by a CDN
-PICTURE = re.compile(r"\]\((?P<up>(?:\.\./)+)(?P<file>assets/[^)#\s]+)")
+# a Markdown link, or a `light:`/`dark:` picture of the home's front matter
+PICTURE = re.compile(r"(?P<lead>\]\(|(?:light|dark): )(?P<up>(?:\.\./)+)(?P<file>assets/[^)#\s,]+)")
 
 
 def listed(nav: Any) -> Iterator[str]:
@@ -43,7 +44,7 @@ def page_text(text: str, page: str, pictures: set[str]) -> str:
         if match["up"] != outside:
             return match[0]
         pictures.add(match["file"])
-        return f"]({match['up'].removeprefix('../')}{match['file']}"
+        return f"{match['lead']}{match['up'].removeprefix('../')}{match['file']}"
 
     return PICTURE.sub(inside, text)
 
