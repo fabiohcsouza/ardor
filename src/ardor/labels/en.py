@@ -387,6 +387,8 @@ LABELS = {
     # ---- groups
     "groups.resize": "Resize panels",
     "groups.resize_side": "Resize side panel",
+    "groups.pin": "Pin panel",
+    "groups.close_side": "Close panel",
     # ---- image
     "image.too_large": "Image too large",
     "image.type_unsupported": "Image type not supported",

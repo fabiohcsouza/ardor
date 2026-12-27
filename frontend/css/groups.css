@@ -357,9 +357,43 @@
   .ui-sidepanel {
     position: relative;
     display: flex;
+    flex-direction: column;
     flex: none;
     min-width: 0;
     min-height: 0;
+  }
+  .ui-sidepanel[hidden],
+  .ui-sidepanel-tools[hidden] {
+    display: none;
+  }
+  /* unpinned: over the content beside it */
+  .ui-sidepanel.floating {
+    z-index: 2;
+    background: var(--card);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-sidepanel-tools {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.125rem;
+    padding: 0.25rem 0.375rem 0;
+  }
+  .ui-sidepanel-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-sidepanel-btn:hover,
+  .ui-sidepanel-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
   }
   .ui-sidepanel-body {
     flex: 1;

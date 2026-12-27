@@ -188,6 +188,7 @@ UI.ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
   left: '<path d="m15 18-6-6 6-6"/>',
@@ -17144,6 +17145,41 @@ UI.kind("resizable", {
 const SIDE_STEP = 8; // px per arrow key; Shift moves more
 const SIDE_STEP_BIG = 32;
 
+/** Shown or not, and floating over the page when unpinned (a negative margin the width of the panel). */
+function sideLook(el) {
+  const p = el._node.p;
+  el.hidden = p.open === false;
+  el.classList.toggle("floating", p.pinned === false);
+  const over = p.pinned === false ? `${-el._width}px` : "";
+  el.style.marginLeft = p.side === "right" ? over : "";
+  el.style.marginRight = p.side === "left" ? over : "";
+}
+
+function sideButton(icon, label, onClick) {
+  const btn = UI.glyph("button", "ui-sidepanel-btn", icon, 14);
+  btn.type = "button";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function sideTools(el) {
+  const p = el._node.p;
+  const buttons = [];
+  if (p.pinned !== undefined && p.pinned !== null) {
+    const pin = sideButton("pin", UI.t("groups.pin"), () => UI.emit(el._node.id, "pin", !el._node.p.pinned));
+    pin.setAttribute("aria-pressed", String(!!p.pinned));
+    buttons.push(pin);
+  }
+  if (p.closable) buttons.push(sideButton("x", UI.t("groups.close_side"), () => UI.emit(el._node.id, "close", false)));
+  const hadFocus =
+    el._tools.contains(document.activeElement) && document.activeElement.getAttribute("aria-pressed") !== null;
+  el._tools.replaceChildren(...buttons);
+  el._tools.hidden = !buttons.length;
+  if (hadFocus) buttons[0]?.focus();
+}
+
 /** Sets the width (clamped between minimum and maximum); `commit` tells Python. */
 function sideSet(el, width, commit) {
   const p = el._node.p;
@@ -17154,6 +17190,7 @@ function sideSet(el, width, commit) {
   h.setAttribute("aria-valuemin", String(p.minimum));
   h.setAttribute("aria-valuemax", String(p.maximum));
   h.setAttribute("aria-valuenow", String(w));
+  if (p.pinned === false) sideLook(el); // the overlap follows the width
   if (commit) UI.emit(el._node.id, "change", w);
 }
 
@@ -17181,7 +17218,8 @@ UI.kind("sidepanel", {
     h.setAttribute("aria-orientation", "vertical");
     h.setAttribute("aria-label", UI.t("groups.resize_side"));
     h.tabIndex = 0;
-    el.append(body, h);
+    el._tools = UI.h("div", "ui-sidepanel-tools");
+    el.append(el._tools, body, h);
     el._slot = body;
     el._handle = h;
     const sign = () => (el._node.p.side === "left" ? 1 : -1);
@@ -17212,11 +17250,20 @@ UI.kind("sidepanel", {
     h.addEventListener("keydown", (ev) => sideKeys(el, ev));
     el._node = node; // the core only sets _node after create; the width needs it
     sideSet(el, node.p.size, false);
+    sideTools(el);
+    sideLook(el);
     return el;
   },
   update(el, prop, value) {
-    if (prop === "side") el.className = `ui-sidepanel ${value}${el._drag ? " dragging" : ""}`;
-    else if (prop === "size") {
+    if (prop === "side") {
+      el.classList.toggle("left", value === "left");
+      el.classList.toggle("right", value === "right");
+      sideLook(el);
+    } else if (prop === "open") sideLook(el);
+    else if (prop === "pinned" || prop === "closable") {
+      sideTools(el);
+      sideLook(el);
+    } else if (prop === "size") {
       if (!el._drag) sideSet(el, value, false);
     } else if (prop === "minimum" || prop === "maximum") sideSet(el, el._width, false);
     else return false;

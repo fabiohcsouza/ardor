@@ -86,3 +86,7 @@ def test_a_graph_settles_around_a_node_with_many_edges():
 
 def test_icon_tabs_keep_focus_and_a_board_of_hidden_shapes_is_not_empty():
     run("icon-panels")
+
+
+def test_a_side_panel_unpins_and_closes_from_its_buttons():
+    run("side-panel")
