@@ -23,6 +23,11 @@ One entry per work session, newest first. What changed for users of the library 
   in the package would be loaded in place of the one a newer driver expects.
 - Bug: the workflow ran `--smoke` and looked only at the exit code, which is 0 with an empty page too → a check reads the
   `"ok": true` that the command prints → `build.yml`.
+- Did: the documentation site (issue 62), built by `uv run --group docs task docs` with Zensical and the theme
+  `zensical-folio`. The component pages come from the showcase. A demo with a finite set of events is recorded at build
+  time and replayed in the page with no server; the others are pictures.
+- Bug: a picture was taken before the page had turned dark, and came out light → the camera checks the theme before it
+  shoots, and stops the build if it never changes → `Camera.settle` in `tools/site/shot.py`.
 
 ## 2026-12-26
 

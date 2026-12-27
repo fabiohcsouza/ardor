@@ -1,0 +1,106 @@
+# The documentation site. `uv run --group docs task docs` writes its pages into `.docs/pages` (tools/site) and builds
+# them into `site`. A page of `docs/` is in the site when the navigation names it.
+
+[project]
+site_name = "ardor"
+site_url = "https://fabiohcsouza.github.io/ardor/"
+site_description = "Desktop UI in Python with the look of shadcn/ui"
+docs_dir = ".docs/pages"
+
+# Nothing is in the site unless it is named here.
+exclude_docs = """
+*.md
+!/index.md
+!/start/*.md
+!/guides/*.md
+!/packaging.md
+!/components/*.md
+!/reference/*.md
+!/examples/*.md
+!/changelog.md
+"""
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = ["start/install.md", "start/first-app.md"] },
+  { "Guides" = [
+    "guides/state-and-events.md",
+    "guides/layout.md",
+    "guides/forms.md",
+    "guides/pages-and-navigation.md",
+    "guides/windows-tray-notifications.md",
+    "guides/async-and-background-work.md",
+    "guides/theming.md",
+    "guides/custom-html-css-js.md",
+    "guides/testing.md",
+    "guides/web-mode.md",
+    "guides/android.md",
+    "packaging.md",
+    "guides/performance.md",
+  ] },
+  { "Components" = "components/" }, # components/SUMMARY.md, written by tools/site
+  { "Reference" = "reference/" },
+  { "Examples" = [
+    "examples/index.md",
+    "examples/admin.md",
+    "examples/projects.md",
+    "examples/pocket.md",
+    "examples/dashboard.md",
+    "examples/logs.md",
+  ] },
+  { "Changelog" = "changelog.md" },
+]
+
+[project.theme]
+name = "folio"
+custom_dir = "overrides"
+
+[project.extra.folio]
+github = "fabiohcsouza/ardor"
+pypi = "pyardor"
+links = [
+  { name = "Docs", href = "start/install/" },
+  { name = "Components", href = "components/" },
+  { name = "Reference", href = "reference/" },
+]
+
+# Zensical's own list, whole, because setting any extension replaces it; `pymdownx.snippets` is the one added.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc = { permalink = true }
+
+[project.markdown_extensions.pymdownx]
+arithmatex = { generic = true }
+betterem = {}
+caret = {}
+details = {}
+emoji = { emoji_generator = "zensical.extensions.emoji.to_svg", emoji_index = "zensical.extensions.emoji.twemoji" }
+highlight = { anchor_linenums = true, line_spans = "__span", pygments_lang_class = true }
+inlinehilite = {}
+keys = {}
+magiclink = {}
+mark = {}
+smartsymbols = {}
+superfences = { custom_fences = [{ name = "mermaid", class = "mermaid" }] }
+tabbed = { alternate_style = true, combine_header_slug = true }
+tasklist = { custom_checkbox = true }
+tilde = {}
+# `.docs` first: it has the changelog with its links made for the site
+snippets = { check_paths = true, base_path = [".docs", "."] }
+
+[project.plugins.literate-nav]
+nav_file = "SUMMARY.md"
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+show_source = false
+show_root_heading = true
+heading_level = 3
+signature_crossrefs = true

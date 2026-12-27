@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preview</title>
+  <link rel="stylesheet" href="ardor.css">
+  <style>
+    html, body, #root { height: auto; background: transparent; }
+    #root > * { min-height: var(--room, 10rem) !important; }
+    #replay-note { margin: 0; padding: 0.75rem 0.25rem; font-size: var(--text-sm); color: var(--muted-foreground); }
+    #replay-note code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <p id="replay-note" role="status" hidden>Run the demo to try this: <code></code></p>
+  <script src="renderer.js"></script>
+  <script src="config.js"></script>
+  <script src="replay.js"></script>
+</body>
+</html>
