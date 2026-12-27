@@ -227,20 +227,35 @@ def test_async_item_handler_that_moved_to_a_field_does_not_go_on_in_the_next_one
             self.selected, *rest = self.tasks
             self.tasks = tuple(rest)
 
+    gates = [asyncio.Event(), asyncio.Event()]
+
     class Long(Task):
         async def work(self) -> None:
-            for n in range(1, 4):
+            for n, gate in enumerate(gates, 1):
                 self.saved = n
-                await asyncio.sleep(0.1)
+                await gate.wait()
+            self.saved = 3
 
     first = Long(name="a")
     t = Tester(App(Moved(tasks=(first, Long(name="b"), Long(name="c"))), board_view))
+
+    def until(done) -> None:
+        end = time.monotonic() + 10
+        while not done():
+            assert time.monotonic() < end
+            time.sleep(0.005)
+
+    def leave(gate: asyncio.Event) -> None:
+        assert t.session.loop is not None
+        t.session.loop.call_soon_threadsafe(gate.set)
+
     t.session.submit(t.session.apply_handler, first.work).result()
-    time.sleep(0.03)
+    until(lambda: t.state.tasks[0].saved == 1)
     t.session.submit(t.session.apply_handler, Moved.take).result()
-    time.sleep(0.1)
-    assert t.state.selected.saved == 2  # it followed the item
+    leave(gates[0])
+    until(lambda: t.state.selected.saved == 2)  # it followed the item
     t.session.submit(t.session.apply_handler, Moved.take).result()
+    leave(gates[1])
     t.settle()
     assert (t.state.selected.name, t.state.selected.saved) == ("b", 0)
     assert t.toasts
