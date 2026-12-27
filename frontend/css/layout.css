@@ -347,7 +347,8 @@
     flex-direction: column;
     min-width: 0;
     overflow: hidden;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: calc(var(--radius) + 4px);
     background: var(--background);
     color: var(--foreground);
