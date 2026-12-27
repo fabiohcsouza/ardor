@@ -49,7 +49,7 @@ dev = [
 docs = [
     "mkdocstrings-python>=2.0.12",
     "zensical==0.1.8",
-    "zensical-folio==0.0.7",
+    "zensical-folio==0.0.8",
 ]
 
 [build-system]
