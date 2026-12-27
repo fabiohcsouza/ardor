@@ -8,6 +8,8 @@ Changed:
 
 - The documentation site is built with zensical-folio 0.0.4 from PyPI. The docstring blocks in the reference lose the
   line on the left, and the previous and next links move to the ends of the column.
+- The README is shorter: what ardor is, install, a first app, the link to the site, and the limits. The architecture is
+  a guide on the site.
 
 ## 0.0.64 (2026-12-27)
 

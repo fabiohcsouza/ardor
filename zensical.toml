@@ -24,6 +24,7 @@ nav = [
   { "Home" = "index.md" },
   { "Getting started" = ["start/install.md", "start/first-app.md"] },
   { "Guides" = [
+    "guides/architecture.md",
     "guides/state-and-events.md",
     "guides/layout.md",
     "guides/forms.md",

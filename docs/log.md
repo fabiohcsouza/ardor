@@ -23,6 +23,8 @@ One entry per work session, newest first. What changed for users of the library 
   in the package would be loaded in place of the one a newer driver expects.
 - Did: the documentation site is live at <https://fabiohcsouza.github.io/ardor/> (0.0.64). The `docs` workflow
   publishes it from `master`.
+- Did: the README is shorter (456 to 134 lines) with the link to the site (issue 62). The architecture section moved to
+  `docs/guides/architecture.md`, in the Guides navigation.
 - Bug: the first CI run failed on Ubuntu in `tests/notify/test_bus.py` (Qt imported in a subprocess, and `uv sync`
   installs PySide6 on Linux only) and on Windows in `tests/site/test_replay_native.py` (Qt is not installed there) → the
   test job installs the Qt libraries on Ubuntu, and the site test skips when PySide6 is missing.
