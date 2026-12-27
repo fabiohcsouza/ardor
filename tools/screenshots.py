@@ -8,6 +8,7 @@ uv run python tools/screenshots.py --out /tmp/img  # into another folder
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -15,8 +16,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SIZE = "1100x720"
 PACKAGES = {"admin", "projects"}  # run with `-m examples.<name>`; the rest are single files
-SIZES = {"todo": "720x300", "admin": "1280x800"}  # the rest use DEFAULT_SIZE
-NAMES = ["admin", "dashboard", "panel", "logs", "datatable", "charts", "gallery_layout", "gallery_inputs", "todo"]
+SIZES = {"todo": "720x300", "admin": "1280x800", "projects": "1280x800", "showcase": "1280x800"}  # or DEFAULT_SIZE
+ENV = {  # what each picture shows
+    "projects": {"PROJECTS_TOUR": "0"},
+    "showcase": {"SHOWCASE_PAGE": "kanban", "SHOWCASE_THEME": "dark"},
+}
+ARGS = {"projects": ["--theme", "dark"]}
+NAMES = [
+    "admin",
+    "dashboard",
+    "panel",
+    "logs",
+    "datatable",
+    "charts",
+    "gallery_layout",
+    "gallery_inputs",
+    "todo",
+    "projects",
+    "showcase",
+]
 
 
 def main() -> int:
@@ -29,8 +47,11 @@ def main() -> int:
     for name in args.names or NAMES:
         target = args.out / f"{name}.png"
         run = ["-m", f"examples.{name}"] if name in PACKAGES else [str(ROOT / "examples" / f"{name}.py")]
-        cmd = [sys.executable, *run, "--screenshot", str(target)]
+        if name == "showcase":
+            run = ["-m", "ardor.showcase"]
+        cmd = [sys.executable, *run, *ARGS.get(name, []), "--screenshot", str(target)]
         cmd += ["--size", SIZES.get(name, DEFAULT_SIZE)]
+        os.environ.update(ENV.get(name, {}))  # each name is read by one app only
         done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=90, check=False)  # noqa: S603
         ok = done.returncode == 0 and target.exists()
         print(f"{'ok  ' if ok else 'FAIL'} {target}")
