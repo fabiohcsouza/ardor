@@ -38,7 +38,7 @@ COMMANDS = {
     "home": Command("Home", "house", to="home"),
     "settings": Command("Settings", "settings", to="settings"),
     "about": Command("About ardor", "info", Showcase.open_about),
-    "github": Command("GitHub", "github", href="https://github.com/oornnery/ardor"),
+    "github": Command("GitHub", "github", href="https://github.com/fabiohcsouza/ardor"),
     "quit": Command("Quit", "log-out", Showcase.quit, "Ctrl+Q"),
 }
 PALETTE_KEY = "Ctrl+K"  # the CommandPalette opens by itself

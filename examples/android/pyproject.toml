@@ -1,9 +1,9 @@
 # Pocket (../pocket) as an Android app. From this folder: `uvx --python 3.14 briefcase package android -p debug-apk`.
 [tool.briefcase]
 project_name = "Pocket"
-bundle = "io.github.oornnery"
+bundle = "io.github.fabiohcsouza"
 version = "0.0.1"
-url = "https://github.com/oornnery/ardor"
+url = "https://github.com/fabiohcsouza/ardor"
 license = "MIT"
 authors = [{ name = "The ardor authors", email = "ardor@example.com" }]
 

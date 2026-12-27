@@ -32,7 +32,7 @@ def about_dialog(s: Showcase):
         description="Desktop UI in Python with the shadcn/ui look.",
         key="about-dialog",
     ):
-        yield Link("github.com/oornnery/ardor", href="https://github.com/oornnery/ardor")
+        yield Link("github.com/fabiohcsouza/ardor", href="https://github.com/fabiohcsouza/ardor")
 
 
 @cache

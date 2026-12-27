@@ -10,7 +10,7 @@ from ardor import App, Button, DropdownMenu, MenuItem, State, Tray, open_url
 from ardor.testing import Tester
 from ardor.transport import native, web
 
-URL = "https://github.com/oornnery/ardor"
+URL = "https://github.com/fabiohcsouza/ardor"
 
 
 class Lab(State):

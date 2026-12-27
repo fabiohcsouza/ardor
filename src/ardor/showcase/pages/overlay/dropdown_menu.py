@@ -74,7 +74,7 @@ def dropdown_link(s):
         items=[
             MenuItem("Button", to="button", icon="mouse-pointer-click"),
             MenuItem("Input", to="input", icon="text-cursor-input"),
-            MenuItem("GitHub", href="https://github.com/oornnery/ardor", icon="external-link"),
+            MenuItem("GitHub", href="https://github.com/fabiohcsouza/ardor", icon="external-link"),
         ],
     )
 

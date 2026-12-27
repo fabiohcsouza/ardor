@@ -2,7 +2,7 @@
 
 - Status: draft
 - Date: 2026-12-23
-- Issue: [#33](https://github.com/oornnery/ardor/issues/33)
+- Issue: [#33](https://github.com/fabiohcsouza/ardor/issues/33)
 
 ## Context
 

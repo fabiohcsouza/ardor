@@ -124,7 +124,7 @@ class SysState(State):
         open_path(Path.home())
 
     def open_github(self) -> None:
-        open_url("https://github.com/oornnery/ardor")
+        open_url("https://github.com/fabiohcsouza/ardor")
 
     def reveal_here(self) -> None:
         reveal_path(Path(__file__))
