@@ -18,7 +18,7 @@ events arrive as handlers, the screen changes by diff.
 **[Components](https://fabiohcsouza.github.io/ardor/components/)** ·
 **[Examples](https://fabiohcsouza.github.io/ardor/examples/)**
 
-![Slideshow of apps built with ardor: the component showcase, a store admin, a project board, a server monitor, a data table and charts](assets/images/slides.webp)
+![Slideshow of apps built with ardor: the component showcase, an automation flow, a chat, a store admin, a project board, a server monitor, a data table and charts](assets/images/slides.webp)
 
 ## Install
 

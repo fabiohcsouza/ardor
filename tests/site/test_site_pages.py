@@ -110,6 +110,12 @@ def test_a_picture_outside_docs_comes_into_the_site():
     assert pictures == {"assets/images/admin.png"}
 
 
+def test_a_picture_of_the_home_comes_into_the_site():
+    pictures: set[str] = set()
+    text = docs.page_text("- { light: ../assets/images/a.png, alt: A }", "index.md", pictures)
+    assert (text, pictures) == ("- { light: assets/images/a.png, alt: A }", {"assets/images/a.png"})
+
+
 def test_the_changelog_links_to_the_page_of_the_site(tmp_path: Path):
     docs.write(tmp_path, ["changelog.md"])
     assert "](docs/" not in (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")

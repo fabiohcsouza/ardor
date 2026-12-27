@@ -10,9 +10,10 @@ home:
     - { label: Components, href: components/, icon: lucide/layout-grid }
     - { label: GitHub, href: "https://github.com/fabiohcsouza/ardor", icon: fontawesome/brands/github }
   pictures:
+    - { light: ../assets/images/home-flow-light.png, dark: ../assets/images/home-flow-dark.png, alt: Automation flow built with ardor, caption: Automation flow }
+    - { light: ../assets/images/home-chat-light.png, dark: ../assets/images/home-chat-dark.png, alt: Chat with tool calls and sources built with ardor, caption: Chat with tool calls and sources }
     - { light: components/previews/pictures/board.kanban_basic-light.png, dark: components/previews/pictures/board.kanban_basic-dark.png, alt: Kanban board built with ardor, caption: Kanban board }
     - { light: components/previews/pictures/data.datatable_basic-light.png, dark: components/previews/pictures/data.datatable_basic-dark.png, alt: Data table built with ardor, caption: Data table }
-    - { light: components/previews/pictures/chat.chat_basic-light.png, dark: components/previews/pictures/chat.chat_basic-dark.png, alt: Chat built with ardor, caption: Chat }
     - { light: components/previews/pictures/blocks.editor_split-light.png, dark: components/previews/pictures/blocks.editor_split-dark.png, alt: Markdown editor beside its preview built with ardor, caption: Markdown editor beside its preview }
     - { light: components/previews/pictures/charts.bar_export-light.png, dark: components/previews/pictures/charts.bar_export-dark.png, alt: Bar chart built with ardor, caption: Bar chart }
   highlights_title: Features
