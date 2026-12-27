@@ -49,7 +49,7 @@ dev = [
 docs = [
     "mkdocstrings-python>=2.0.12",
     "zensical==0.1.8",
-    "zensical-folio",
+    "zensical-folio==0.0.4",
 ]
 
 [build-system]
@@ -58,9 +58,6 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "ardor"
-
-[tool.uv.sources]
-zensical-folio = { git = "https://github.com/fabiohcsouza/zensical-folio", rev = "v0.0.1" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

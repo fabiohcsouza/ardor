@@ -2,6 +2,13 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Changed:
+
+- The documentation site is built with zensical-folio 0.0.4 from PyPI. The docstring blocks in the reference lose the
+  line on the left, and the previous and next links move to the ends of the column.
+
 ## 0.0.64 (2026-12-27)
 
 Added:

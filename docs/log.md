@@ -21,6 +21,13 @@ One entry per work session, newest first. What changed for users of the library 
   stay out.
 - Did: what Mesa's driver loads stays on the host, on top of AppImage's own list. Why: an older copy of `libxcb-dri3`
   in the package would be loaded in place of the one a newer driver expects.
+- Did: the documentation site is live at <https://fabiohcsouza.github.io/ardor/> (0.0.64). The `docs` workflow
+  publishes it from `master`.
+- Bug: the first CI run failed on Ubuntu in `tests/notify/test_bus.py` (Qt imported in a subprocess, and `uv sync`
+  installs PySide6 on Linux only) and on Windows in `tests/site/test_replay_native.py` (Qt is not installed there) → the
+  test job installs the Qt libraries on Ubuntu, and the site test skips when PySide6 is missing.
+- Did: the theme moved from the git tag v0.0.1 to `zensical-folio==0.0.4` from PyPI: no left line on the docstring
+  blocks of the reference, appearance panel, new footer and previous/next links.
 - Bug: the workflow ran `--smoke` and looked only at the exit code, which is 0 with an empty page too → a check reads the
   `"ok": true` that the command prints → `build.yml`.
 - Did: the documentation site (issue 62), built by `uv run --group docs task docs` with Zensical and the theme
