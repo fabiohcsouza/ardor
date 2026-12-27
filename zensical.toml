@@ -18,6 +18,7 @@ exclude_docs = """
 !/reference/*.md
 !/examples/*.md
 !/changelog.md
+!/about.md
 """
 
 nav = [
@@ -40,7 +41,7 @@ nav = [
     "guides/performance.md",
   ] },
   { "Components" = "components/" }, # components/SUMMARY.md, written by tools/site
-  { "Reference" = "reference/" },
+  { "API reference" = "reference/" },
   { "Examples" = [
     "examples/index.md",
     "examples/admin.md",
@@ -50,6 +51,7 @@ nav = [
     "examples/logs.md",
   ] },
   { "Changelog" = "changelog.md" },
+  { "About" = "about.md" },
 ]
 
 [project.theme]
@@ -59,10 +61,12 @@ custom_dir = "overrides"
 [project.extra.folio]
 github = "fabiohcsouza/ardor"
 pypi = "pyardor"
+mermaid = "assets/vendor/mermaid.min.js"  # the copy ardor ships; tools/site puts it there
 links = [
   { name = "Docs", href = "start/install/" },
   { name = "Components", href = "components/" },
-  { name = "Reference", href = "reference/" },
+  { name = "API reference", href = "reference/" },
+  { name = "About", href = "about/" },
 ]
 
 # Zensical's own list, whole, because setting any extension replaces it; `pymdownx.snippets` is the one added.

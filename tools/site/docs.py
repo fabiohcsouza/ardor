@@ -15,6 +15,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "zensical.toml"
+MERMAID = Path("src/ardor/libs/mermaid")  # the diagrams are drawn by the copy in the package, not by a CDN
 PICTURE = re.compile(r"\]\((?P<up>(?:\.\./)+)(?P<file>assets/[^)#\s]+)")
 
 
@@ -58,5 +59,6 @@ def write(out: Path, pages: list[str], root: Path = ROOT) -> None:
         target = out / "pages" / picture
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / picture, target)
+    shutil.copytree(root / MERMAID, out / "pages" / "assets" / "vendor", dirs_exist_ok=True)
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     (out / "CHANGELOG.md").write_text(changelog.replace("](docs/", "]("), encoding="utf-8")

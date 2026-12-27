@@ -81,6 +81,12 @@ python app.py --screenshot dark.png --theme dark
 python app.py --smoke 3 --headless
 ```
 
+`--smoke` prints what it found:
+
+```text
+{"mode": "native", "mounted_nodes": 4, "ok": true}
+```
+
 The first two save a picture and close. The last one opens the app out of sight, checks that the page mounted, prints
 the result and closes. They work on Linux and Windows.
 

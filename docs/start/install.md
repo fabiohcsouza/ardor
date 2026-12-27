@@ -45,6 +45,27 @@ in your project:
 uvx --from pyardor demo
 ```
 
-Add `--web` to open it in the browser.
+```bash
+uvx --from pyardor demo --web                  # in the browser
+uvx --from pyardor demo --page button          # opens on one page
+uvx --refresh --from pyardor demo              # the newest version, when uv kept an old one
+uvx --from pyardor demo --headless --screenshot demo.png --page button   # a picture, no window
+```
+
+## Useful commands
+
+In your project:
+
+```bash
+uv run python app.py --dev                     # reloads when you save
+uv run python app.py --smoke 3 --headless      # opens out of sight and says if the page mounted
+uv run python -m ardor.package --name MyApp    # makes an AppImage (Linux), see Packaging
+```
+
+To teach an agent such as Claude Code or Codex to write ardor apps:
+
+```bash
+npx skills add fabiohcsouza/ardor -g
+```
 
 Next: [First app](first-app.md).

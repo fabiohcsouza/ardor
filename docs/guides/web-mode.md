@@ -7,6 +7,10 @@ python app.py --web
 python app.py --web --port 8000
 ```
 
+```text
+ardor: Counter at http://127.0.0.1:8000/#token=...
+```
+
 ardor serves the app on `127.0.0.1`, prints the address and opens the browser. The address carries a random token for
 that run. With `--headless` the browser is not opened. From code, use `App(...).run(web=True)`.
 
