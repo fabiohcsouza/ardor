@@ -88,7 +88,7 @@ def desktop(page: Any) -> dict[str, Any]:
     from qtpy.QtGui import QGuiApplication
     from qtpy.QtWidgets import QSystemTrayIcon
 
-    from ardor.transport import qt_desktop
+    from ardor.transport.linux import desktop as qt_desktop
 
     assert os.environ["QT_QPA_PLATFORM"] == "offscreen", "this scenario must never reach the real desktop"
     host = _wait_host(qt_desktop)

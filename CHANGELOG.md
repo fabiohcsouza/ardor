@@ -2,6 +2,17 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Changed:
+
+- On Linux, `notify` with buttons and `stay` no longer needs the `gdbus` program: it uses GLib's own library
+  (`libgio-2.0.so.0`, package `libglib2.0-0` on Debian and Ubuntu).
+
+Fixed:
+
+- On GNOME, a click on a notification or on one of its buttons reaches the app.
+
 ## 0.0.63 (2026-12-27)
 
 Added:

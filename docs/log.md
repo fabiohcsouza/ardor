@@ -2,6 +2,15 @@
 
 One entry per work session, newest first. What changed for users of the library is in [`CHANGELOG.md`](../CHANGELOG.md).
 
+## 2026-12-27
+
+- Did: notifications on Linux call libgio through `ctypes` (issue 28). Why: `gdbus` is a separate package, and PySide6
+  cannot put a D-Bus `u` or `a{sv}` in a call.
+- Bug: GNOME sends the answer of a notification only to the connection that sent it, which was the `gdbus` process,
+  already gone → one connection sends and listens → `tests/notify/test_bus.py`, with a service that answers each way.
+- Bug: the tests of a stuck service had no service: its object was dropped at once and took the process along → a test
+  of a stuck process checks that it still runs at the end → `stuck`, `stuck_notify`, `quitting_stuck`.
+
 ## 2026-12-26
 
 - Did: Windows notifications are toasts with buttons and `stay` (issue 71). Why: a `NotifyIcon` balloon has neither.
