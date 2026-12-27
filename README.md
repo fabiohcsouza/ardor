@@ -1,5 +1,6 @@
 # ardor
 
+[![docs](https://img.shields.io/github/actions/workflow/status/fabiohcsouza/ardor/docs.yml?branch=master&label=docs)](https://fabiohcsouza.github.io/ardor/)
 [![lint](https://img.shields.io/github/actions/workflow/status/fabiohcsouza/ardor/lint.yml?branch=master&label=lint)](https://github.com/fabiohcsouza/ardor/actions/workflows/lint.yml)
 [![test](https://img.shields.io/github/actions/workflow/status/fabiohcsouza/ardor/test.yml?branch=master&label=test)](https://github.com/fabiohcsouza/ardor/actions/workflows/test.yml)
 [![release](https://img.shields.io/github/v/release/fabiohcsouza/ardor)](https://github.com/fabiohcsouza/ardor/releases/latest)
@@ -12,7 +13,12 @@ Desktop UI in Python with the shadcn look. The window is pywebview's, with no se
 app also opens in the browser with `--web`. You write the state and the view in Python and the lib does the rest:
 events arrive as handlers, the screen changes by diff.
 
-![Ardor component showcase in the dark theme: sidebar with all components, search and the Kanban page with preview and code](assets/images/showcase.png)
+**[Documentation](https://fabiohcsouza.github.io/ardor/)** ·
+**[API reference](https://fabiohcsouza.github.io/ardor/reference/)** ·
+**[Components](https://fabiohcsouza.github.io/ardor/components/)** ·
+**[Examples](https://fabiohcsouza.github.io/ardor/examples/)**
+
+![Slideshow of apps built with ardor: the component showcase, a store admin, a project board, a server monitor, a data table and charts](assets/images/slides.webp)
 
 ## Install
 
@@ -63,14 +69,11 @@ App(Counter(), view, title="Counter").run()  # --web opens in the browser
 
 ## Documentation
 
-The full documentation is at <https://fabiohcsouza.github.io/ardor/>.
-
 - [Guides](https://fabiohcsouza.github.io/ardor/guides/state-and-events/): state and events, layout, forms, pages, multiple
   windows, theming, custom HTML, CSS and JS, testing, web mode, Android, packaging, performance and
   [architecture](https://fabiohcsouza.github.io/ardor/guides/architecture/)
-- [Components](https://fabiohcsouza.github.io/ardor/components/): one page for each of the 352 names, with a preview to
-  click and its code
-- [Reference](https://fabiohcsouza.github.io/ardor/reference/) and [Examples](https://fabiohcsouza.github.io/ardor/examples/)
+- [Components](https://fabiohcsouza.github.io/ardor/components/): a page for each, with previews and their code
+- [API reference](https://fabiohcsouza.github.io/ardor/reference/) and [Examples](https://fabiohcsouza.github.io/ardor/examples/)
 - [Changelog](https://fabiohcsouza.github.io/ardor/changelog/)
 
 ## Skill for AI agents
@@ -102,11 +105,10 @@ How the code is laid out and how to write a component: [`CONTRIBUTING.md`](CONTR
 
 ## Project status
 
-On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### Limits
 
-- The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
 - `Tray` and system notifications run on Linux (Qt) and Windows; on macOS `notify` shows a toast.
   Buttons of a notification show on Linux and Windows; Windows shows the first 5.
 - On Windows the first notification adds the app's name and icon (not `.svg` or `.webp`) to the registry of the user, under
@@ -122,11 +124,6 @@ On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `
 
 Open work is tracked in the [issues](https://github.com/fabiohcsouza/ardor/issues). Two plans are written down:
 [web mode for many users](docs/rfc/0001-web-mode-for-many-users.md) and [Android and iOS](docs/rfc/0002-android-and-ios.md).
-
-The long list of ideas for later (code editor, terminal, PDF view, form generators...)
-is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
-
-How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
 
 The showcase and the two example apps (`examples/admin/`, `examples/projects/`) are laid out as a reference for a
 real project: `state.py`, `data.py`, `components/` for shared pieces and `pages/` with one page per file. See

@@ -4,6 +4,7 @@ import getpass
 import multiprocessing
 import re
 import textwrap
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -112,6 +113,12 @@ def test_a_picture_outside_docs_comes_into_the_site():
 def test_the_changelog_links_to_the_page_of_the_site(tmp_path: Path):
     docs.write(tmp_path, ["changelog.md"])
     assert "](docs/" not in (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_the_diagrams_are_drawn_by_the_mermaid_of_the_package(tmp_path: Path):
+    docs.write(tmp_path, [])
+    script = tomllib.loads(docs.CONFIG.read_text(encoding="utf-8"))["project"]["extra"]["folio"]["mermaid"]
+    assert (tmp_path / "pages" / script).is_file()
 
 
 def test_popups_get_a_taller_frame():

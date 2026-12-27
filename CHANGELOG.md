@@ -2,6 +2,13 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+### Changed
+
+- Documentation: the diagrams are drawn, the guides have pictures and terminal output, the home has a slideshow and
+  the demo commands, and there is an About page. "Reference" is now "API reference".
+
 ## 0.0.65 (2026-12-27)
 
 Changed:

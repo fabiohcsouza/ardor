@@ -32,6 +32,8 @@ if __name__ == "__main__":
     App(Shop(), view).run()
 ```
 
+![A header row with an Export button, three numbers side by side and a card of notes](../../assets/images/guide-layout.png)
+
 `Grid(cols=3)` makes three equal columns. `cols` also takes CSS, such as `"240px 1fr"`. `narrow=1` is the number of
 columns below 48rem. `max_width=` on a `Row` or `Column` limits its width.
 

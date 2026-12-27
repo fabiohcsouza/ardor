@@ -36,6 +36,8 @@ if __name__ == "__main__":
     App(Signup(), view).run()
 ```
 
+![The form: name, phone, seats, plan, country, terms and a Create button that waits for the terms](../../assets/images/guide-forms.png)
+
 ## Binding
 
 - `Input` and `TextArea` bind to a `Field` of the state: `Input(s.name)`. Read the text in `s.name.value`.

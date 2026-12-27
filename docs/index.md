@@ -31,6 +31,19 @@ home:
     - { label: pip, command: pip install pyardor }
 ---
 
+## Try the demo
+
+The showcase has every component, with its variations and code. This runs it without installing anything in your
+project:
+
+```bash
+uvx --from pyardor demo
+```
+
+![Slideshow of apps built with ardor: showcase, store admin, project board, server monitor, data table and charts](../assets/images/slides.webp)
+
+More commands in [Install](start/install.md).
+
 ## Counter example
 
 Ardor requires Python 3.14 or newer.

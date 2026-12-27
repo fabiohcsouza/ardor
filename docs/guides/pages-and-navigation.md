@@ -57,6 +57,8 @@ if __name__ == "__main__":
     App(Todo(), pages={"home": home, "about": about}, layout=shell, title="Tasks").run()
 ```
 
+![The app with its sidebar, header and the Tasks page](../../assets/images/guide-pages.png)
+
 ## Moving between pages
 
 - `NavItem(to="about")` goes to the page and marks itself as current.

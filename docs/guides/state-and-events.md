@@ -2,6 +2,12 @@
 
 How data changes and how the screen follows it.
 
+```mermaid
+flowchart LR
+  event["click"] --> draft["handler changes<br/>a draft of the state"] --> state["new frozen state"]
+  state --> view["view(state)"] --> diff["only the changes<br/>go to the screen"]
+```
+
 ## The state
 
 A `State` subclass is a frozen dataclass. Each event gets a draft of it, runs your handler on the draft and freezes it
