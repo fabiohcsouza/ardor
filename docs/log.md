@@ -16,6 +16,13 @@ One entry per work session, newest first. What changed for users of the library 
   filter takes every value `check_condition` lets through → `test_the_chip_of_a_range_shows_an_open_end`.
 - Bug: tests of `async` handlers slept 50 ms and hoped the handler was at its `await`; a busy machine was not → the
   handler waits for a gate the test opens → `tests/test_async_substate.py`.
+- Did: `python -m ardor.package` makes an AppImage (issue 76). Why this and not Flatpak or Briefcase: the table in
+  `docs/packaging.md`. One walk from what Qt and Python open decides which system libraries go in and which parts of Qt
+  stay out.
+- Did: what Mesa's driver loads stays on the host, on top of AppImage's own list. Why: an older copy of `libxcb-dri3`
+  in the package would be loaded in place of the one a newer driver expects.
+- Bug: the workflow ran `--smoke` and looked only at the exit code, which is 0 with an empty page too → a check reads the
+  `"ok": true` that the command prints → `build.yml`.
 
 ## 2026-12-26
 

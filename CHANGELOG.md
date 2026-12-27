@@ -4,6 +4,11 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 ## Unreleased
 
+Added:
+
+- `python -m ardor.package` makes an AppImage of the app of the current project: one file that opens on Linux with no
+  Python and nothing to install (x86_64, glibc 2.34 or newer). See `docs/packaging.md`.
+
 Changed:
 
 - On Linux, `notify` with buttons and `stay` no longer needs the `gdbus` program: it uses GLib's own library

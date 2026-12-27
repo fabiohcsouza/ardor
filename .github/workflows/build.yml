@@ -1,0 +1,89 @@
+name: build
+
+# Packages the showcase as an AppImage and opens it on clean systems (docs/packaging.md).
+on:
+  pull_request:
+    branches: [master]
+    paths: [src/ardor/package/**, .github/workflows/build.yml]
+  workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04  # an old glibc: the file opens on this one and on newer ones
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Libraries that go in the package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends file libnss3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libxkbfile1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+            libxtst6 libbrotli1 libwayland-cursor0 libwayland-egl1
+      - run: uv run --locked --no-dev python -m ardor.package --entry demo --name showcase
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  open:
+    needs: appimage
+    strategy:
+      fail-fast: false
+      matrix:
+        # what a desktop has and a bare image lacks: video driver, GLib, D-Bus, sound, Kerberos, a font, time zones
+        include:
+          - image: ubuntu:22.04
+            install: &apt >-
+              apt-get update && apt-get install -y --no-install-recommends
+              libegl1 libgl1 libglib2.0-0 libdbus-1-3 libasound2 libgssapi-krb5-2 libfontconfig1 tzdata
+          - image: debian:12
+            install: *apt
+          - image: fedora:latest
+            install: >-
+              dnf install -y --setopt=install_weak_deps=False mesa-libEGL mesa-libGL glib2 dbus-libs alsa-lib krb5-libs
+              fontconfig dejavu-sans-fonts
+    name: open (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      INSTALL: ${{ matrix.install }}
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: appimage
+      - name: A clean system and a display for it
+        run: |
+          printf 'FROM %s\nRUN %s\n' "$IMAGE" "$INSTALL" | docker build -t clean -
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb imagemagick
+          chmod +x ./*.AppImage
+          mv ./*.AppImage app.AppImage
+      - name: Out of sight
+        run: |
+          docker run --rm --user 1000 -e HOME=/tmp -v "$PWD:/w:ro" clean \
+            /w/app.AppImage --appimage-extract-and-run --headless --smoke 3 | tee out.log
+          grep '"ok": true' out.log
+      - name: In a window
+        run: |
+          Xvfb :7 -screen 0 1280x800x24 -ac &
+          sleep 2
+          docker run --rm --user 1000 -e HOME=/tmp -e DISPLAY=:7 -e QT_QPA_PLATFORM=xcb --ipc host \
+            -v "$PWD:/w:ro" -v /tmp/.X11-unix/X7:/tmp/.X11-unix/X7 \
+            clean /w/app.AppImage --appimage-extract-and-run --smoke 15 >window.log &
+          sleep 14
+          import -display :7 -window root window.png
+          wait %2
+          grep '"ok": true' window.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ strategy.job-index }}
+          path: window.png
+          if-no-files-found: warn

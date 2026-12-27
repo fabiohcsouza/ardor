@@ -121,41 +121,67 @@ A `--windowed` exe has no console, so `--smoke` prints nothing there; check it w
 
 ## AppImage
 
-Built from the PyInstaller one-folder output with [appimagetool](https://github.com/AppImage/appimagetool/releases).
-The AppDir needs three files next to the program:
-
-`AppRun` (executable):
+One command makes one file that people open on Linux, with no Python and nothing to install. In the project's folder:
 
 ```sh
-#!/bin/sh
-exec "$(dirname "$(readlink -f "$0")")/usr/bin/hello/hello" "$@"
+uv run python -m ardor.package --name Hello
 ```
 
-`hello.desktop`:
+The sample app becomes `dist/Hello-0.0.1-x86_64.AppImage`, about 185 MB. Inside are a standalone Python, the app with
+the versions of `uv.lock`, and the system libraries that Qt opens but its wheel does not bring. The parts of Qt that no
+window uses (Designer, QML, 3D) are left out. When the code of the app, or of a package it installs, names another Qt
+module, such as `QtMultimedia`, all of Qt stays and the file has about 255 MB.
 
-```ini
-[Desktop Entry]
-Type=Application
-Name=Hello
-Exec=hello
-Icon=hello
-Categories=Utility;
-```
+| Option     | What it is                                               | Default                                         |
+| ---------- | -------------------------------------------------------- | ----------------------------------------------- |
+| `--entry`  | the command of `[project.scripts]` that opens the app    | the only one, or the one named like the project |
+| `--name`   | the name that people see, also in the name of the file   | the project's name                              |
+| `--icon`   | a square `.png` or `.svg`                                | the first letter of the name                    |
+| `--output` | the folder of the result                                 | `dist`                                          |
 
-`hello.png`: a 256×256 PNG icon (the name matches `Icon=`).
+Build on **Ubuntu 22.04**. A file opens only where glibc is at least as new as its libraries ask, and they come from the
+system that builds. The command prints the version that the result needs: 2.34 when built there, the same as Qt's wheel,
+which covers Ubuntu 22.04, Debian 12 and any newer system. It warns when a newer build system raised that above 2.35.
+
+The build needs these packages, and stops with the names of the libraries that are missing:
 
 ```sh
-mkdir -p Hello.AppDir/usr/bin
-cp -a dist/hello Hello.AppDir/usr/bin/
-cp AppRun hello.desktop hello.png Hello.AppDir/
-chmod -R a+rX Hello.AppDir   # PySide6 ships a 0700 folder; other users could not read it
-ARCH=x86_64 ./appimagetool-x86_64.AppImage Hello.AppDir Hello-x86_64.AppImage
-./Hello-x86_64.AppImage --headless --smoke 3
+sudo apt-get install -y --no-install-recommends file libnss3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+  libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libxkbfile1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+  libxtst6 libbrotli1 libwayland-cursor0 libwayland-egl1
 ```
 
-The result is about 240 MB. Without FUSE (containers, CI), add `--appimage-extract-and-run` as the first argument
-to both appimagetool and the AppImage. An AppImage runs on systems with the same or a newer glibc than the one it
-was built on; PySide6 6.12 wheels need glibc 2.34 or newer.
+An AppImage mounts itself with FUSE. Without it (containers, CI), put `--appimage-extract-and-run` first:
+
+```sh
+./dist/Hello-0.0.1-x86_64.AppImage --appimage-extract-and-run --headless --smoke 3
+```
+
+That way it unpacks about 510 MB into `$TMPDIR` (or `/tmp`) and leaves them there.
+
+What every desktop has stays out of the file, because a copy would not match the system: glibc, the video driver and
+what it loads (OpenGL, X11, Wayland), sound, fonts, GLib, D-Bus, Kerberos, certificates and time zones. A bare container
+has none of that, and needs this to open the file:
+
+```sh
+apt-get install -y --no-install-recommends libegl1 libgl1 libglib2.0-0 libdbus-1-3 libasound2 libgssapi-krb5-2 \
+  libfontconfig1 tzdata ca-certificates                                                 # Ubuntu 22.04, Debian 12
+dnf install -y mesa-libEGL mesa-libGL glib2 dbus-libs alsa-lib krb5-libs fontconfig dejavu-sans-fonts    # Fedora
+```
+
+Limits: x86_64 only, and Chromium does not start as root.
+
+### Why this way
+
+| Option                     | What it gives                           | Why not                                                             |
+| -------------------------- | --------------------------------------- | ------------------------------------------------------------------- |
+| **Standalone Python + uv** | one file, on any system with glibc 2.34 | chosen                                                              |
+| Briefcase, AppImage        | one file                                | its docs discourage it: it breaks binary wheels                     |
+| Briefcase, system package  | a `.deb`, `.rpm` or Arch package        | one build per distribution, with the Python of that system          |
+| Flatpak                    | one file or a store, updates, a sandbox | the user needs Flatpak and its runtime; the tray needs a permission |
+| python-appimage            | a ready Python in an AppImage           | leaves out the system libraries that the wheels need                |
+| appimage-builder           | an AppImage with libraries from `apt`   | last stable release in 2022                                         |
+| PyInstaller + appimagetool | one file                                | a hand-made AppDir, and about 240 MB                                |
 
 ## Briefcase
 

@@ -299,15 +299,20 @@ assert t.state.tasks[-1].title == "Bread"
 
 ## Packaging
 
-With PyInstaller, `--collect-data ardor` brings the renderer along:
+On Linux, one command makes an AppImage, a file of about 185 MB that people open with nothing to install:
 
 ```bash
-pyinstaller --windowed --name my-app --collect-data ardor my_app.py
+uv run python -m ardor.package --name "My app" --icon icon.png
 ```
 
-On Linux the folder weighs about 670 MB (Qt WebEngine, the embedded Chromium); on Windows a one-file `.exe` is
-about 17 MB, because it uses the system WebView2. [`docs/packaging.md`](docs/packaging.md) has the recipes:
-PyInstaller, AppImage, Briefcase, wheel-only installs and the system packages a CI job needs.
+On Windows, PyInstaller makes an `.exe` of about 17 MB, because it uses the system WebView2:
+
+```bash
+pyinstaller --onefile --windowed --name my-app --collect-data ardor my_app.py
+```
+
+[`docs/packaging.md`](docs/packaging.md) has the details, and the recipes for Briefcase, Android, wheel-only installs
+and the system packages a CI job needs.
 
 ## Skill for AI agents
 
@@ -390,7 +395,7 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.51. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
