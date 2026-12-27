@@ -42,6 +42,18 @@
     position: relative;
     display: inline-flex;
   }
+  /* a wrap stretched by its column (or width=, grow=) takes its button along */
+  .ui-menu-wrap > .ui-button,
+  .ui-popover-wrap > .ui-button {
+    flex: 1;
+  }
+  .ui-sidebar-footer :is(.ui-menu-wrap, .ui-popover-wrap) > .ui-button:not(.icon-only) {
+    justify-content: flex-start;
+  }
+  .ui-tip-page {
+    width: max-content;
+    white-space: pre-wrap;
+  }
   .ui-menu {
     position: fixed;
     inset: auto;

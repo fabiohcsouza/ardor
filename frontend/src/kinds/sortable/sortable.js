@@ -14,6 +14,7 @@ UI.kind("sortable", {
     el.append(el._live);
     el.dataset.empty = UI.t("sortable.empty");
     if (node.p.label) el.setAttribute("aria-label", node.p.label);
+    el.classList.toggle("hover-grip", node.p.grip === "hover");
     el._sort = {
       group: node.p.group,
       label: node.p.label,
@@ -21,6 +22,11 @@ UI.kind("sortable", {
       drop: (id, target, place) => UI.emit(el._node.id, "move", [id, target, place]),
     };
     return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "grip") return false;
+    el.classList.toggle("hover-grip", value === "hover");
+    return true;
   },
 });
 

@@ -2692,7 +2692,7 @@
   }
   .ui-chat-message.system .ui-chat-bubble {
     padding: 0.125rem 0.625rem;
-    border-radius: 999px;
+    border-radius: calc(var(--radius) + 4px);
     background: var(--muted);
     font-size: var(--text-xs);
   }
@@ -8531,6 +8531,18 @@
   .ui-nav-badge {
     margin-left: auto;
   }
+  .ui-nav-item[data-tone="destructive"] > svg {
+    color: var(--destructive);
+  }
+  .ui-nav-item[data-tone="warning"] > svg {
+    color: var(--warning);
+  }
+  .ui-nav-item[data-tone="info"] > svg {
+    color: var(--info);
+  }
+  .ui-nav-item[data-tone="success"] > svg {
+    color: var(--success);
+  }
   .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-sidebar-more, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;
@@ -10051,6 +10063,18 @@
     position: relative;
     display: inline-flex;
   }
+  /* a wrap stretched by its column (or width=, grow=) takes its button along */
+  .ui-menu-wrap > .ui-button,
+  .ui-popover-wrap > .ui-button {
+    flex: 1;
+  }
+  .ui-sidebar-footer :is(.ui-menu-wrap, .ui-popover-wrap) > .ui-button:not(.icon-only) {
+    justify-content: flex-start;
+  }
+  .ui-tip-page {
+    width: max-content;
+    white-space: pre-wrap;
+  }
   .ui-menu {
     position: fixed;
     inset: auto;
@@ -10863,6 +10887,29 @@
   }
   .ui-sort-grip:focus-visible {
     outline: 2px solid var(--ring);
+  }
+  /* grip="hover": no column for the grip, it covers the end of the row while the pointer or the focus is there */
+  .ui-sort.hover-grip > .ui-sort-row {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip {
+    position: absolute;
+    top: 0.125rem;
+    right: 0.25rem;
+    z-index: 1;
+    background: var(--accent);
+    color: var(--accent-foreground);
+    opacity: 0;
+  }
+  .ui-sort.hover-grip > .ui-sort-row:is(:hover, .grabbed, .dragging) > .ui-sort-grip,
+  .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ui-sort.hover-grip > .ui-sort-row > .ui-sort-grip {
+      opacity: 1;
+    }
   }
   .ui-sort-line {
     position: absolute;

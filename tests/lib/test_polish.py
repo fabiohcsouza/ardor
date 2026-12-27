@@ -1,9 +1,26 @@
 """New polish props of the lib: Appearance(labels), Resizable(stack_below), SidePanel, Switch(aria_label),
 Code(tokens)."""
 
+from typing import Any
+
 import pytest
 
-from ardor import App, Appearance, Checkbox, Code, Look, Resizable, Row, SidePanel, State, Switch, Tabs, Text
+from ardor import (
+    App,
+    Appearance,
+    Checkbox,
+    Code,
+    Look,
+    NavItem,
+    Resizable,
+    Row,
+    SidePanel,
+    Sortable,
+    State,
+    Switch,
+    Tabs,
+    Text,
+)
 from ardor.testing import Tester
 
 
@@ -126,3 +143,12 @@ def test_side_panel_pins_and_closes_through_bound_fields():
     t.send("side", "close", False)
     assert (t.state.pinned, t.state.shown) == (False, False)
     assert not SidePanel(Text("a")).props["closable"]
+
+
+def test_nav_item_tone_and_sortable_grip_reject_other_words():
+    other: Any = "primary"  # what a caller without types could pass
+    with pytest.raises(ValueError, match="tone"):
+        NavItem("a", tone=other)
+    with pytest.raises(ValueError, match="grip"):
+        Sortable(key="s", on_move=print, grip=other)
+    assert NavItem("a", tone="info").props["tone"] == "info"

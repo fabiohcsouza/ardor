@@ -214,7 +214,9 @@ function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   el.append(UI.h("span", "ui-nav-label", p.text || ""));
-  if (p.badge) el.append(UI.h("span", "ui-badge default ui-nav-badge", p.badge));
+  if (p.badge) el.append(UI.h("span", `ui-badge ${p.tone || "default"} ui-nav-badge`, p.badge));
+  if (p.tone) el.dataset.tone = p.tone;
+  else delete el.dataset.tone;
   el.classList.toggle("has-badge", !!p.badge);
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
@@ -238,7 +240,7 @@ UI.kind("nav-item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["text", "icon", "active", "badge"].includes(prop)) return false;
+    if (!["text", "icon", "active", "badge", "tone"].includes(prop)) return false;
     navContent(el, node.p);
     return true;
   },

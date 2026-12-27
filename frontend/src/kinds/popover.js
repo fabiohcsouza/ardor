@@ -461,6 +461,47 @@ function tooltipEvents(el, bubble) {
   el.addEventListener("focusout", hide);
 }
 
+// `tooltip=` on any component: one bubble for the page, above the element that carries `data-hint`
+function pageTooltip() {
+  const bubble = UI.h("span", "ui-tip-bubble ui-tip-page");
+  bubble.setAttribute("popover", "manual");
+  bubble.setAttribute("aria-hidden", "true");
+  let target = null;
+  let timer = null;
+  const hide = () => {
+    clearTimeout(timer);
+    target = null;
+    if (bubble.matches(":popover-open")) bubble.hidePopover();
+  };
+  const show = (el, delay) => {
+    if (el === target) return;
+    hide();
+    target = el;
+    timer = setTimeout(() => {
+      if (!el.isConnected || !el.dataset.hint) return;
+      if (!bubble.isConnected) document.body.append(bubble);
+      bubble.textContent = el.dataset.hint;
+      bubble.showPopover();
+      positionPanel(bubble, el, { side: "top", align: "center", gap: TIP_GAP });
+    }, delay);
+  };
+  document.addEventListener("pointerover", (ev) => {
+    const el = ev.target.closest?.("[data-hint]");
+    if (el) show(el, 300);
+    else hide();
+  });
+  document.addEventListener("focusin", (ev) => {
+    const el = ev.target.matches(":focus-visible") && ev.target.closest("[data-hint]");
+    if (el) show(el, 0);
+  });
+  document.documentElement.addEventListener("pointerleave", hide);
+  document.addEventListener("focusout", hide);
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (ev) => ev.key === "Escape" && hide());
+  window.addEventListener("scroll", hide, true);
+}
+pageTooltip();
+
 UI.kind("tooltip", {
   create(node) {
     const el = UI.h("span", "ui-tip");

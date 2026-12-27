@@ -246,6 +246,18 @@
   .ui-nav-badge {
     margin-left: auto;
   }
+  .ui-nav-item[data-tone="destructive"] > svg {
+    color: var(--destructive);
+  }
+  .ui-nav-item[data-tone="warning"] > svg {
+    color: var(--warning);
+  }
+  .ui-nav-item[data-tone="info"] > svg {
+    color: var(--info);
+  }
+  .ui-nav-item[data-tone="success"] > svg {
+    color: var(--success);
+  }
   .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-sidebar-more, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;

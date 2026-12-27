@@ -298,7 +298,7 @@ def debounce(page: Page) -> dict[str, Any]:
 
 def dashboard(page: Page) -> dict[str, Any]:
     page.until("document.querySelectorAll('.ui-card').length >= 7")
-    page.click('button[title="New server"]')
+    page.click('button[data-hint="New server"]')
     page.until("document.querySelector('dialog[open] input')")
     page.type("dialog[open] input", "backup", 0)
     page.type("dialog[open] input", "10.0.0.99", 1)
@@ -332,7 +332,7 @@ def gallery_layout(page: Page) -> dict[str, Any]:
         f"document.querySelector('[role=separator][aria-valuenow]').getAttribute('aria-valuenow') !== '{before}'"
     )
     for _ in range(2):  # open, close with Esc and open again: the bound field went back to False in Python
-        page.click('button[title="Dialog"]')
+        page.click('button[data-hint="Dialog"]')
         page.until("document.querySelector('dialog.ui-modal[open]')")
         page.js("document.querySelector('dialog.ui-modal[open]').close()")
         page.until("!document.querySelector('dialog.ui-modal[open]')")
@@ -363,8 +363,8 @@ def gallery_inputs(page: Page) -> dict[str, Any]:
 
 
 def bench_counter(page: Page) -> dict[str, Any]:
-    page.until("document.querySelector('button[title=Increase]')")
-    result = page.bench("() => document.querySelector('button[title=Increase]').click()")
+    page.until("document.querySelector('button[data-hint=Increase]')")
+    result = page.bench("() => document.querySelector('button[data-hint=Increase]').click()")
     nodes = page.js("document.querySelectorAll('[data-id]').length")
     return {**result, "dom_nodes": nodes}
 
@@ -507,8 +507,8 @@ def _memory(page: Page, click_js: str, total: int) -> dict[str, Any]:
 
 
 def mem_counter(page: Page) -> dict[str, Any]:
-    page.until("document.querySelector('button[title=Increase]')")
-    return _memory(page, "() => document.querySelector('button[title=Increase]').click()", 2000)
+    page.until("document.querySelector('button[data-hint=Increase]')")
+    return _memory(page, "() => document.querySelector('button[data-hint=Increase]').click()", 2000)
 
 
 def mem_list(page: Page) -> dict[str, Any]:
