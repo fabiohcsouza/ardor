@@ -3,14 +3,20 @@
 uv run pytest -m native tests/site/test_replay_native.py
 """
 
+import importlib.util
 import multiprocessing
 
 import pytest
 from site_child import click_through
 
 pytestmark = pytest.mark.native
+skip_if_no_qt = pytest.mark.skipif(
+    importlib.util.find_spec("PySide6") is None,
+    reason="the site builder takes its pictures with Qt, installed on Linux only",
+)
 
 
+@skip_if_no_qt
 def test_a_live_preview_answers_clicks_and_follows_the_theme(tmp_path):
     context = multiprocessing.get_context("spawn")
     queue = context.Queue()
