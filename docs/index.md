@@ -6,6 +6,7 @@ home:
   name: ardor
   buttons:
     - { label: Get started, href: start/install/ }
+    - { label: API reference, href: reference/ }
     - { label: Components, href: components/ }
     - { label: GitHub, href: "https://github.com/fabiohcsouza/ardor" }
   picture:

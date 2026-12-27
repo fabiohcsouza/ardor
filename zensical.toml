@@ -23,7 +23,7 @@ exclude_docs = """
 
 nav = [
   { "Home" = "index.md" },
-  { "Getting started" = ["start/install.md", "start/first-app.md"] },
+  { "Get started" = ["start/install.md", "start/first-app.md"] },
   { "Guides" = [
     "guides/architecture.md",
     "guides/state-and-events.md",
@@ -50,8 +50,10 @@ nav = [
     "examples/dashboard.md",
     "examples/logs.md",
   ] },
-  { "Changelog" = "changelog.md" },
-  { "About" = "about.md" },
+  { "Project" = [
+    { "Changelog" = "changelog.md" },
+    { "About" = "about.md" },
+  ] },
 ]
 
 [project.theme]
