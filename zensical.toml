@@ -66,6 +66,7 @@ links = [
   { name = "Docs", href = "start/install/" },
   { name = "Components", href = "components/" },
   { name = "API reference", href = "reference/" },
+  { name = "About", href = "about/" },
 ]
 
 # Zensical's own list, whole, because setting any extension replaces it; `pymdownx.snippets` is the one added.
