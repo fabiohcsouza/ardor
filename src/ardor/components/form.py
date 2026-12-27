@@ -78,11 +78,16 @@ def _mask_cleaner(masks: tuple[str, ...]) -> Callable[[Any], str]:
     return clean
 
 
+def _roomy_mask(masks: tuple[str, ...], count: int) -> str:
+    """The first mask with room for `count` characters, else the last one."""
+    return next((m for m in masks if sum(t in _MASK_TESTS for t in m) >= count), masks[-1])
+
+
 def _mask_fit(text: str, masks: tuple[str, ...]) -> str:
     """Put in the mask a text stored without it (`"12345678900"` with the CPF one becomes `"123.456.789-00"`).
     With alternatives, the first with room for all the characters applies."""
     chars = [c for c in text if c.isalnum()]
-    mask = next((m for m in masks if sum(t in _MASK_TESTS for t in m) >= len(chars)), masks[-1])
+    mask = _roomy_mask(masks, len(chars))
     it = iter(chars)
     out, end = [], 0
     for m in mask:

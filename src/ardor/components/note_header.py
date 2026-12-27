@@ -39,6 +39,14 @@ def _icon(icon: str | None, on_icon: Handler | None) -> Node | None:
     return Text(icon, cls="ui-note-icon") if icon else None
 
 
+def _title(title: str, on_title: Handler | None, untitled: str) -> Node:
+    if on_title:
+        return Input(
+            title, on_change=on_title, placeholder=untitled, max_length=MAX_TITLE, debounce=400, cls="ui-note-title"
+        )
+    return Heading(title or untitled, level=1, cls="ui-note-title")
+
+
 class NoteHeader(Column):
     """Top of a note page: `NoteHeader("Trip plan", Properties(...), icon="🌍", cover=URL, on_title=Note.rename)`.
 
@@ -80,18 +88,7 @@ class NoteHeader(Column):
         untitled = pick(placeholder, "note.untitled")
         if inset is not None:  # lines the title up with the text of a `BlockEditor` (its `gutter`)
             props["css"] = {**props.get("css", {}), "--note-inset": _css_length(inset, "NoteHeader: inset")}
-        name: Node = (
-            Input(
-                title,
-                on_change=on_title,
-                placeholder=untitled,
-                max_length=MAX_TITLE,
-                debounce=400,
-                cls="ui-note-title",
-            )
-            if on_title
-            else Heading(title or untitled, level=1, cls="ui-note-title")
-        )
+        name = _title(title, on_title, untitled)
         body = Column(_icon(icon, on_icon), name, *children, gap=2, cls="ui-note-body")
         super().__init__(
             *(c for c in (_cover(cover, on_cover) if cover else None, body) if c),

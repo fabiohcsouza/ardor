@@ -69,11 +69,13 @@ def _page_number(value: Any, who: str) -> int:
     return value
 
 
+def _finite(n: Any) -> bool:
+    return not isinstance(n, bool) and isinstance(n, int | float) and math.isfinite(n)
+
+
 def _rect(value: Any, who: str) -> Rect:
     """`(x, y, width, height)` in points: finite, within `COORD_MAX`, size not negative."""
-    ok = isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 4
-    if ok:
-        ok = all(not isinstance(n, bool) and isinstance(n, int | float) and math.isfinite(n) for n in value)
+    ok = isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 4 and all(map(_finite, value))
     if not ok or any(abs(n) > COORD_MAX for n in value) or value[2] < 0 or value[3] < 0:
         raise ValueError(f"{who}: a rect is four finite numbers (x, y, width, height), size not negative: {value!r}")
     x, y, w, h = value
@@ -176,6 +178,13 @@ def _local(path: str) -> str | None:
     return str(media_url(path)) if Path(path).expanduser().is_file() else None
 
 
+def _web(src: str, host: str | None, trusted: bool, who: str) -> str:
+    """An `http(s)` address: it names a host, and not one of an internal network unless `trusted`."""
+    if not host or (not trusted and _inside_host(host)):
+        raise ValueError(f"{who}: src refused: {src!r} (use trusted=True if the address is yours)")
+    return src.strip()
+
+
 def _src(src: Any, trusted: bool, who: str = "PdfView") -> str | None:
     """The address the page loads: an `http(s)` URL (not an internal network without `trusted`), or a local path or
     `file:` URL, which goes through the media route and so must be inside a folder of `App(media=[...])`."""
@@ -187,9 +196,7 @@ def _src(src: Any, trusted: bool, who: str = "PdfView") -> str | None:
         raise ValueError(f"{who}: src must be a path or an http(s) address of up to {SRC_MAX} characters")
     url = urlsplit(src.strip())
     if url.scheme in ("http", "https"):
-        if not url.hostname or (not trusted and _inside_host(url.hostname)):
-            raise ValueError(f"{who}: src refused: {src!r} (use trusted=True if the address is yours)")
-        return src.strip()
+        return _web(src, url.hostname, trusted, who)
     if url.scheme == "file":
         return _local(url2pathname(url.path))  # `/C:/a.pdf` is `C:\a.pdf` on Windows
     if len(url.scheme) > 1 or src.strip().startswith("//"):  # `C:\...` is a path, `data:` and the rest are not

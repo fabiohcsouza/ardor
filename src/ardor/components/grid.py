@@ -101,19 +101,25 @@ class GridColumn:
         if value is None:
             return None
         if self.type == "multi":
-            if not isinstance(value, (list, tuple)) or not all(isinstance(o, str) for o in value):
-                raise ValueError(f"column {self.key!r} (multi) wants a list or tuple of texts")
-            return list(value)
+            return self._wire_multi(value)
         if self.type == "date":
-            day = value.date() if isinstance(value, datetime) else value
-            if not isinstance(day, date):
-                raise ValueError(f"column {self.key!r} (date) wants `datetime.date`")
-            return day.isoformat()
+            return self._wire_date(value)
         if self.type == "checkbox" and not isinstance(value, bool):
             raise ValueError(f"column {self.key!r} (checkbox) wants bool")
         if self.type == "number":
             return self._clean_number(value)
         return value
+
+    def _wire_multi(self, value: Any) -> list[str]:
+        if not isinstance(value, (list, tuple)) or not all(isinstance(o, str) for o in value):
+            raise ValueError(f"column {self.key!r} (multi) wants a list or tuple of texts")
+        return list(value)
+
+    def _wire_date(self, value: Any) -> str:
+        day = value.date() if isinstance(value, datetime) else value
+        if not isinstance(day, date):
+            raise ValueError(f"column {self.key!r} (date) wants `datetime.date`")
+        return day.isoformat()
 
     def clean(self, raw: Any) -> Any:
         """Validate and convert what the page sent to the column type; `ValueError` if it does not fit."""
@@ -229,20 +235,22 @@ class GridEdit:
         return tuple(out)
 
 
+def _clean_cell(item: Any, rows: dict[str | int, Any], cols: dict[str, GridColumn]) -> GridEdit:
+    if not isinstance(item, (list, tuple)) or len(item) != 3:
+        raise ValueError("invalid edit")
+    row_id, key, raw = item
+    col = cols.get(key) if isinstance(key, str) else None
+    if col is None or isinstance(row_id, bool) or not isinstance(row_id, (str, int)) or row_id not in rows:
+        raise ValueError("unknown row or column")
+    if not col.editable:
+        raise ValueError(f"column {key!r} is read-only")
+    return GridEdit(row_id, key, col.clean(raw))
+
+
 def _clean_edit(data: Any, rows: dict[str | int, Any], cols: dict[str, GridColumn], limit: int = MAX_EDITS) -> GridEdit:
     if not isinstance(data, (list, tuple)) or not 0 < len(data) <= limit:
         raise ValueError("invalid edit")
-    cells: list[GridEdit] = []
-    for item in data:
-        if not isinstance(item, (list, tuple)) or len(item) != 3:
-            raise ValueError("invalid edit")
-        row_id, key, raw = item
-        col = cols.get(key) if isinstance(key, str) else None
-        if col is None or isinstance(row_id, bool) or not isinstance(row_id, (str, int)) or row_id not in rows:
-            raise ValueError("unknown row or column")
-        if not col.editable:
-            raise ValueError(f"column {key!r} is read-only")
-        cells.append(GridEdit(row_id, key, col.clean(raw)))
+    cells = [_clean_cell(item, rows, cols) for item in data]
     return dataclasses.replace(cells[0], more=tuple(cells[1:]))
 
 

@@ -152,6 +152,12 @@ def table_view(ctx: Ctx) -> Node:
         reset=hash(repr(ctx.query)) % 2**32,  # a new search, filter or sort starts at the first row
         key="dv-table",
     )
+    _wire_grid(grid, ctx)
+    return grid
+
+
+def _wire_grid(grid: Node, ctx: Ctx) -> None:
+    """Run the view's checks after the grid's own on the events that write."""
     if ctx.on_change:
         inner = _clean_of(grid, "edit")
         grid.on("edit", ctx.on_change, clean=lambda d: _grid_change(inner(d), ctx))
@@ -160,7 +166,6 @@ def table_view(ctx: Ctx) -> Node:
     if ctx.on_views:
         layout = _clean_of(grid, "columns")
         grid.on("columns", ctx.on_views, clean=lambda d: layout_spec(layout(d), ctx))
-    return grid
 
 
 # ---------------------------------------------------------------- board
@@ -288,13 +293,18 @@ def gallery_view(ctx: Ctx) -> Node:
 # ---------------------------------------------------------------- calendar
 
 
-def calendar_view(ctx: Ctx) -> Node:
-    field = ctx.fields[ctx.spec.date]
-    dated = [r for r in ctx.recs if r.values.get(field.name) is not None]
-    events = tuple(
-        CalendarEvent(str(r.key), ctx.text(r, ctx.title) or t("whiteboard.untitled"), r.values[field.name])
+def _events(ctx: Ctx, date_name: str) -> tuple[CalendarEvent, ...]:
+    """One event per record that has a date."""
+    dated = [r for r in ctx.recs if r.values.get(date_name) is not None]
+    return tuple(
+        CalendarEvent(str(r.key), ctx.text(r, ctx.title) or t("whiteboard.untitled"), r.values[date_name])
         for r in dated
     )
+
+
+def calendar_view(ctx: Ctx) -> Node:
+    field = ctx.fields[ctx.spec.date]
+    events = _events(ctx, field.name)
     ids = ctx.ids()
     movable = ctx.on_change if field.editable else None
     cal = EventCalendar(

@@ -8,6 +8,7 @@ from __future__ import annotations
 import difflib
 import re
 from collections.abc import Callable, Iterable, Mapping
+from itertools import groupby
 from typing import Any, Literal
 
 from ...l10n import t
@@ -91,26 +92,25 @@ def _fold(rows: list[dict[str, Any]], start: int, stop: int) -> dict[str, Any]:
     return {"k": "fold", "n": stop - start, "rows": rows[start:stop]}
 
 
+def _folds(row: dict[str, Any]) -> bool:
+    """An equal line that may hide: no comment on it and outside any hunk."""
+    return row["k"] == "ctx" and not row.get("t") and row.get("g") is None
+
+
 def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
     """Replace with a fold (`fold`) each run of equal lines beyond `context` next to the changes."""
     out: list[dict[str, Any]] = []
-    n = len(rows)
     i = 0
-    while i < n:
-        if rows[i]["k"] != "ctx" or rows[i].get("t") or rows[i].get("g") is not None:  # commented or inside a hunk
-            out.append(rows[i])
-            i += 1
-            continue
-        j = i
-        while j < n and rows[j]["k"] == "ctx" and not rows[j].get("t") and rows[j].get("g") is None:
-            j += 1
+    for folds, group in groupby(rows, _folds):
+        run = list(group)
         head = 0 if i == 0 else context  # what stays visible before the previous change and after it
-        tail = 0 if j == n else context
-        if j - i > head + tail:
-            out += [*rows[i : i + head], _fold(rows, i + head, j - tail), *rows[j - tail : j]]
+        i += len(run)
+        tail = 0 if i == len(rows) else context
+        if folds and len(run) > head + tail:
+            end = len(run) - tail
+            out += [*run[:head], _fold(run, head, end), *run[end:]]
         else:
-            out += rows[i:j]
-        i = j
+            out += run
     return out
 
 

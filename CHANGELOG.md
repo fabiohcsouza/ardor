@@ -12,6 +12,8 @@ Changed:
 Fixed:
 
 - On GNOME, a click on a notification or on one of its buttons reaches the app.
+- The chart of a `DataView` shows again with a range filter that is open at one end, or a range of numbers, on its x or
+  series field.
 
 ## 0.0.63 (2026-12-27)
 

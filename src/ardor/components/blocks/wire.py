@@ -12,7 +12,7 @@ for each view block the page duplicated or pasted (`copies.py`).
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, fields
 from typing import Any, Literal
 
@@ -117,13 +117,18 @@ def _check_total(blocks: tuple[Block, ...]) -> None:
         raise ValueError(f"a document holds up to {MAX_TOTAL_SRC} characters of picture data and addresses")
 
 
+def _check_raw(raw: Any, seen: Collection[str]) -> None:
+    """A block of a delta: a dict of known fields with an id, once."""
+    if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
+        raise ValueError("invalid block")
+    if raw["id"] in seen:
+        raise ValueError("duplicate block ids")
+
+
 def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
     sent: dict[str, Block] = {}
     for raw in raw_blocks:
-        if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
-            raise ValueError("invalid block")
-        if raw["id"] in sent:
-            raise ValueError("duplicate block ids")
+        _check_raw(raw, sent)
         if any(isinstance(raw.get(f), str) and len(raw[f]) > MAX_SRC for f in ("src", "image")):
             raise ValueError("image too large")  # the page's own cap; a larger one the app holds is never resent
         before = held.get(raw["id"])
@@ -157,6 +162,10 @@ def _copies(data: dict[str, Any]) -> dict[str, str]:
     return copies
 
 
+def _short_list(value: Any) -> bool:
+    return isinstance(value, list) and len(value) <= MAX_BLOCKS
+
+
 def _envelope(data: Any, extra: set[str]) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
     """`order`, `blocks` and `gone` of a delta, with their shape and size checked; `extra`: the other keys allowed."""
     if not isinstance(data, dict) or set(data) - extra != {"order", "blocks"}:
@@ -164,9 +173,7 @@ def _envelope(data: Any, extra: set[str]) -> tuple[list[Any] | None, list[Any], 
     order, raw_blocks, gone = data["order"], data["blocks"], data.get("gone")
     if gone is not None and not (isinstance(gone, list) and all(isinstance(i, str) for i in gone)):
         raise ValueError("invalid change")
-    if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS:
-        raise ValueError("invalid change")
-    if order is not None and (not isinstance(order, list) or len(order) > MAX_BLOCKS):
+    if not _short_list(raw_blocks) or (order is not None and not _short_list(order)):
         raise ValueError("invalid change")
     return order, raw_blocks, gone
 
@@ -189,15 +196,20 @@ def late_order(items: tuple[Any, ...], order: list[Any], new: Collection[str], g
     """`order` less what the app removed, with what it added in the place it gave it: above the same block."""
     held = {b.id for b in items}
     ids = [i for i in order if isinstance(i, str) and (i in held or i in new)]
-    here, out = set(ids), set(gone)
-    above: dict[str, list[str]] = {}  # id -> the added ones right above it, from the bottom up ("" is the end)
+    above = _added_above(items, set(ids), set(gone))
+    return [x for i in (*ids, "") for x in (*reversed(above.get(i, [])), i) if x]
+
+
+def _added_above(items: tuple[Any, ...], here: set[str], out: set[Any]) -> dict[str, list[str]]:
+    """id of `here` -> the ones the app added right above it, from the bottom up ("" is the end)."""
+    above: dict[str, list[str]] = {}
     under = ""
     for b in reversed(items):
         if b.id in here:
             under = b.id
         elif b.id not in out:
             above.setdefault(under, []).append(b.id)
-    return [x for i in (*ids, "") for x in (*reversed(above.get(i, [])), i) if x]
+    return above
 
 
 def _late(
@@ -209,10 +221,7 @@ def _late(
     held = {b.id: b for b in items}
     patches: dict[str, dict[str, Any]] = {}
     for raw in raw_blocks:
-        if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
-            raise ValueError("invalid block")
-        if raw["id"] in patches:
-            raise ValueError("duplicate block ids")
+        _check_raw(raw, patches)
         if before := held.get(raw["id"]):
             patches[before.id] = _fit(before, raw)
         elif order is not None and set(raw) == FIELDS:
@@ -248,14 +257,18 @@ def _new_ids(
 ) -> list[str]:
     """The ids of the new document in order; each block held or sent, and each sent one placed."""
     if order is None:
-        if unknown := [i for i in sent if i not in held]:
+        if unknown := _not_in(sent, held):
             raise ValueError(f"block id {unknown[0]!r:.40} is not in the document: send `order` with it")
         return [b.id for b in items]
     if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
         raise ValueError("`order` must list each block id once")
-    if unknown := [i for i in order if i not in held and i not in sent] or [i for i in sent if i not in set(order)]:
+    if unknown := _not_in(order, held.keys() | sent.keys()) or _not_in(sent, set(order)):
         raise ValueError(f"block id {unknown[0]!r:.40} is not in the document or not in `order`")
     return order
+
+
+def _not_in(ids: Iterable[str], known: Collection[str]) -> list[str]:
+    return [i for i in ids if i not in known]
 
 
 def merge(
@@ -300,40 +313,49 @@ def page_cleaner(
     return clean
 
 
+def _longest_run(values: list[int]) -> list[int]:
+    """The positions of a longest increasing run of `values`, the last one first."""
+    tails: list[int] = []  # smallest tail of an increasing run of each length
+    link: list[int] = []  # position of the previous element of the run each element ends
+    best: list[int] = []  # position of the tail of each length
+    for n, value in enumerate(values):
+        at = bisect_left(tails, value)
+        link.append(best[at - 1] if at else -1)
+        if at == len(tails):
+            tails.append(value)
+            best.append(n)
+        else:
+            tails[at], best[at] = value, n
+    run: list[int] = []
+    n = best[-1] if best else -1
+    while n >= 0:
+        run.append(n)
+        n = link[n]
+    return run
+
+
 def _moved(old_ids: list[str], new_ids: list[str]) -> set[str]:
     """The ids that changed place: those outside the longest run that kept its relative order."""
     where = {i: n for n, i in enumerate(old_ids)}
     common = [i for i in new_ids if i in where]
-    tails: list[int] = []  # smallest tail of an increasing run of each length
-    link: list[int] = []  # index in `common` of the previous element of the run each element ends
-    best: list[int] = []  # index in `common` of the tail of each length
-    for n, i in enumerate(common):
-        at = bisect_left(tails, where[i])
-        link.append(best[at - 1] if at else -1)
-        if at == len(tails):
-            tails.append(where[i])
-            best.append(n)
-        else:
-            tails[at], best[at] = where[i], n
-    keep: set[str] = set()
-    n = best[-1] if best else -1
-    while n >= 0:
-        keep.add(common[n])
-        n = link[n]
+    keep = {common[n] for n in _longest_run([where[i] for i in common])}
     return {i for i in common if i not in keep}
+
+
+def _moves(old: tuple[Block, ...], new: tuple[Block, ...]) -> list[BlockChange]:
+    moved = _moved([b.id for b in old], [b.id for b in new])
+    index = {b.id: n for n, b in enumerate(new)}
+    return [BlockChange("move", i, new[n], n) for i, n in index.items() if i in moved]
 
 
 def block_changes(old: tuple[Block, ...], new: tuple[Block, ...]) -> list[BlockChange]:
     """What took `old` to `new`: removals, additions, updates and moves, in that order."""
     before = {b.id: b for b in old}
-    after = {b.id: b for b in new}
     index = {b.id: n for n, b in enumerate(new)}
-    moved = _moved([b.id for b in old], [b.id for b in new])
-    out = [BlockChange("remove", i) for i in before if i not in after]
+    out = [BlockChange("remove", i) for i in before if i not in index]
     out += [BlockChange("add", b.id, b, index[b.id]) for b in new if b.id not in before]
-    out += [BlockChange("update", b.id, b, index[b.id]) for b in new if b.id in before and before[b.id] != b]
-    out += [BlockChange("move", i, after[i], index[i]) for i in index if i in moved]
-    return out
+    out += [BlockChange("update", b.id, b, index[b.id]) for b in new if before.get(b.id, b) != b]
+    return out + _moves(old, new)
 
 
 def changes_cleaner(

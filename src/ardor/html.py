@@ -119,19 +119,19 @@ def render(template: Template, handlers: dict[str, Callable[..., Any]] | None = 
             raise ValueError("values inside <script> or <style> are not allowed; use JsComponent or css=")
         value = _convert(part)
         attr = _ATTR_BEFORE.search(out[-1])
-        quote = attr.group(2) if attr else ""
-        if attr and (not quote or after.startswith(quote)):
-            # the value is the whole attribute (`href={x}` or `href="{x}"`): check and quote it here
-            out[-1] = out[-1][: attr.start()]
-            out.append(_attr(attr.group(1), value, handlers))
-            after = after[len(quote) :]
-        elif attr and (attr.group(1).lower() in _URL_ATTRS or attr.group(1).lower().startswith("on")):
-            raise ValueError(f"in {attr.group(1)}= the value must be just the {{...}}, with no text around it")
-        elif _unquoted(out):
+        if attr:
+            name, quote = attr.groups()
+            if not quote or after.startswith(quote):
+                # the value is the whole attribute (`href={x}` or `href="{x}"`): check and quote it here
+                out[-1] = out[-1][: attr.start()]
+                out += (_attr(name, value, handlers), after[len(quote) :])
+                continue
+            lower = name.lower()
+            if lower in _URL_ATTRS or lower.startswith("on"):
+                raise ValueError(f"in {name}= the value must be just the {{...}}, with no text around it")
+        if _unquoted(out):
             raise ValueError("a value inside a tag must be name={value} or quoted: unquoted, it creates attributes")
-        else:
-            out.append(_text(value, handlers))  # text, or part of a quoted attribute (escaping covers the quotes)
-        out.append(after)
+        out += (_text(value, handlers), after)  # text, or part of a quoted attribute (escaping covers the quotes)
     return "".join(out)
 
 
@@ -152,6 +152,18 @@ class Html(Node):
         super().__init__(key=key, html=render(template, handlers), **props)
         for handler_id, fn in handlers.items():
             self.on(handler_id, fn)
+
+
+def _safe_attrs(attrs: dict[str, str]) -> dict[str, str]:
+    """The attributes as text, without JS handlers or unsafe URLs."""
+    safe = {}
+    for name, value in attrs.items():
+        if name.lower().startswith("on"):
+            raise ValueError(f"{name}: use on_click= (a Python function), not JS in an attribute")
+        if name.lower() in _URL_ATTRS and not _SAFE_URL.match(str(value).strip()):
+            raise ValueError(f"URL rejected in {name}=: {value!r}")
+        safe[name] = str(value)
+    return safe
 
 
 class Element(Node):
@@ -175,13 +187,7 @@ class Element(Node):
     ) -> None:
         if tag.lower() in _BLOCKED_TAGS or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]*", tag):
             raise ValueError(f"Element does not create <{tag}>")
-        safe_attrs = {}
-        for name, value in (attrs or {}).items():
-            if name.lower().startswith("on"):
-                raise ValueError(f"{name}: use on_click= (a Python function), not JS in an attribute")
-            if name.lower() in _URL_ATTRS and not _SAFE_URL.match(str(value).strip()):
-                raise ValueError(f"URL rejected in {name}=: {value!r}")
-            safe_attrs[name] = str(value)
+        safe_attrs = _safe_attrs(attrs) if attrs else None
         cls = " ".join(classes) if isinstance(classes, list) else classes
-        super().__init__(*children, key=key, tag=tag.lower(), cls=cls, css=style, attrs=safe_attrs or None, text=text)
+        super().__init__(*children, key=key, tag=tag.lower(), cls=cls, css=style, attrs=safe_attrs, text=text)
         self.on("click", on_click)

@@ -59,9 +59,13 @@ def composer(f: FeedState):
             yield Button("Post", height=11, on_click=FeedState.post)
 
 
+def shown_entries(f: FeedState):
+    return [e for e in f.entries if f.tab == "Log" or (e.saved if f.tab == "Saved" else e.mention)]
+
+
 def feed(s):
     f = s.feed
-    shown = [e for e in f.entries if f.tab == "Log" or (e.saved if f.tab == "Saved" else e.mention)]
+    shown = shown_entries(f)
     with AppShell():
         with Sidebar(title="Orchard Farm", subtitle="Daily log", icon="sprout", width=52):
             yield tabs(f)
@@ -97,7 +101,7 @@ def feed_page(s):
             "On a wide window the tabs move to the sidebar and the entries keep a readable width.",
             height=44,
             phone=True,
-            parts=(Entry, FeedState, tabs, entry_row, composer),
+            parts=(Entry, FeedState, tabs, entry_row, composer, shown_entries),
         ),
         also=("AppShell", "Sidebar", "SidebarInset", "BottomNav", "Fab", "Avatar"),
     )

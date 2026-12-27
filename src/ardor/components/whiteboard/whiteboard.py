@@ -199,15 +199,19 @@ class Shape:
             raise ValueError(f"start and end only belong to a line or an arrow, got a {self.type!r}")
         if self.embed and (self.type != "embed" or not self.embed.isprintable()):
             raise ValueError(f"embed must be plain text on an embed shape, got {self.embed!r:.40} on a {self.type!r}")
-        if self.src and self.type != "image":
+        self._check_src()
+
+    def _check_src(self) -> None:
+        if not self.src:
+            return
+        if self.type != "image":
             raise ValueError(f"src only belongs to an image, got a {self.type!r}")
-        if self.src:
-            try:
-                _image_src(self.src, "src")
-            except ValueError:
-                raise ValueError(
-                    f"src must be a data:image URL, an outbound http(s) URL or a media_url(), got {self.src!r:.60}"
-                ) from None
+        try:
+            _image_src(self.src, "src")
+        except ValueError:
+            raise ValueError(
+                f"src must be a data:image URL, an outbound http(s) URL or a media_url(), got {self.src!r:.60}"
+            ) from None
 
     def to_json(self) -> dict[str, Any]:
         return {f.name: getattr(self, f.name) for f in fields(self)} | {"points": [list(p) for p in self.points]}
@@ -287,20 +291,25 @@ def _all_texts(items: Any) -> bool:
     return all(isinstance(i, str) for i in items)
 
 
+def _has_id(raw: Any) -> bool:
+    return isinstance(raw, dict) and isinstance(raw.get("id"), str)
+
+
 def _late(
     items: tuple[Shape, ...], order: Any, delta: list[Any], gone: list[str], dropped: set[str]
 ) -> tuple[list[str], list[Any]]:
     """A change in the terms of the board the app has now: what the app removed stays out (a patch of it has only some
     of the fields) and what it added stays in. `order` None keeps the order. The page does the same (wire.js)."""
-    held = {s.id for s in items}
-    kept = []
-    for raw in delta:
-        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
-            raise ValueError("invalid shape")
-        if raw["id"] in held or (order is not None and set(raw) == FIELDS and raw["id"] not in dropped):
-            kept.append(raw)
+    held = dict.fromkeys(s.id for s in items)  # unique, in the order of the board
+    if not all(map(_has_id, delta)):
+        raise ValueError("invalid shape")
+    kept = [
+        raw
+        for raw in delta
+        if raw["id"] in held or (order is not None and set(raw) == FIELDS and raw["id"] not in dropped)
+    ]
     if order is None:
-        return [s.id for s in items], kept
+        return list(held), kept
     return late_order(items, order, {raw["id"] for raw in kept}, gone), kept
 
 
@@ -309,7 +318,7 @@ def _sent(now: dict[str, Shape], delta: list[Any]) -> dict[str, Shape]:
     sent: dict[str, Shape] = {}
     points = 0
     for raw in delta:
-        if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
+        if not _has_id(raw) or not set(raw) <= FIELDS:
             raise ValueError("invalid shape")
         if raw["id"] in sent:
             raise ValueError("shape `id`s must be unique")

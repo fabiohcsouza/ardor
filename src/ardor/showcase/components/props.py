@@ -16,6 +16,10 @@ from .prose import prose
 _NO_DEFAULT = "—"
 
 
+def _each(args: tuple[typing.Any, ...], separator: str) -> str:
+    return separator.join(fmt_type(a) for a in args)
+
+
 def fmt_type(t: typing.Any) -> str:
     """The type of a parameter, readable: `"a" | "b"`, `str | None`, `Handler`."""
     if isinstance(t, typing.TypeAliasType):
@@ -25,11 +29,11 @@ def fmt_type(t: typing.Any) -> str:
     if origin is typing.Literal:
         return " | ".join(f'"{a}"' if isinstance(a, str) else repr(a) for a in args)
     if origin in (typing.Union, types.UnionType):
-        return " | ".join(fmt_type(a) for a in args)
+        return _each(args, " | ")
     if t is type(None):
         return "None"
     if origin is not None:
-        return f"{getattr(origin, '__name__', str(origin))}[{', '.join(fmt_type(a) for a in args)}]"
+        return f"{getattr(origin, '__name__', str(origin))}[{_each(args, ', ')}]"
     return getattr(t, "__name__", str(t))
 
 

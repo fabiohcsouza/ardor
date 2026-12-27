@@ -10,6 +10,12 @@ One entry per work session, newest first. What changed for users of the library 
   already gone → one connection sends and listens → `tests/notify/test_bus.py`, with a service that answers each way.
 - Bug: the tests of a stuck service had no service: its object was dropped at once and took the process along → a test
   of a stuck process checks that it still runs at the end → `stuck`, `stuck_notify`, `quitting_stuck`.
+- Did: every function is at complexity 10 or less, and `task code` holds it (`xenon --max-absolute B`, issue 59). Old and
+  new code gave the same result on seeded cases of each function that changed.
+- Bug: the filter chip of a chart read every range as two dates, and a range may be open or of numbers → what shows a
+  filter takes every value `check_condition` lets through → `test_the_chip_of_a_range_shows_an_open_end`.
+- Bug: tests of `async` handlers slept 50 ms and hoped the handler was at its `await`; a busy machine was not → the
+  handler waits for a gate the test opens → `tests/test_async_substate.py`.
 
 ## 2026-12-26
 

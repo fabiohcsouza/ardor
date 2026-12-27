@@ -242,6 +242,12 @@ class Session(Calls, Async, Render, Tasks):
             self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache = before
             return False
         self._show(main, tree)
+        self._reload_windows(app, main)
+        if restarted and app.on_start is not None:
+            self._apply(Callback(app.on_start), UNSET)
+        return True
+
+    def _reload_windows(self, app: App[Any], main: Screen) -> None:
         for screen in [s for s in self.screens.values() if s is not main]:
             if screen.name not in app.windows:
                 self.close_window(screen.name)  # the window left App(windows=...)
@@ -249,9 +255,6 @@ class Session(Calls, Async, Render, Tasks):
             screen.view, screen.tree, screen.lazy_cache = app.windows[screen.name], None, {}
             if (other := self._render_tree(screen)) is not None:
                 self._show(screen, other)
-        if restarted and app.on_start is not None:
-            self._apply(Callback(app.on_start), UNSET)
-        return True
 
     def notify(self, text: str, description: str | None = None, tone: str = "default") -> None:
         """A toast that does not come from a handler (the library's own notices)."""

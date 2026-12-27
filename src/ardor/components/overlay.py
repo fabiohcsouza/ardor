@@ -190,6 +190,17 @@ def _menu_data(items: Iterable[MenuEntry], parent: str = "") -> list[dict[str, A
     return data
 
 
+def _bind_action(node: Node, name: str, item: MenuItem) -> None:
+    """What a `MenuItem` does: a page, an address or its `on_click`."""
+    match item:
+        case MenuItem(to=str() as page):
+            node.on(name, go, page)
+        case MenuItem(href=str() as url):
+            node.on(name, go_url, url)
+        case MenuItem(on_click=on_click) if on_click is not None:
+            node.on(name, on_click, item.value)
+
+
 def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") -> None:
     """Each item with a handler becomes an `item:<index>` event, carrying the item `value=`."""
     for index, item in enumerate(items):
@@ -197,12 +208,8 @@ def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") ->
         match item:
             case MenuItem(disabled=True) | MenuCheck(disabled=True) | MenuSub(disabled=True):
                 pass  # the page greys it out; a forged event finds no handler
-            case MenuItem(to=str() as page):
-                node.on(name, go, page)
-            case MenuItem(href=str() as url):
-                node.on(name, go_url, url)
-            case MenuItem(on_click=on_click) if on_click is not None:
-                node.on(name, on_click, item.value)
+            case MenuItem():
+                _bind_action(node, name, item)
             case MenuSub():
                 _bind_items(node, item.items, name)
             case MenuCheck():

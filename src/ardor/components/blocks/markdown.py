@@ -12,7 +12,7 @@ colours and image widths are lost.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from typing import Any, cast
 
@@ -32,7 +32,9 @@ _MD_LINE = [  # (regex, type): the first that matches wins
     (re.compile(r"^(?P<i> *)(?:- \[(?P<c>[ xX])\] )(?P<t>.*)$"), "todo"),
     (re.compile(r"^(?P<i> *)[-*] (?P<t>.*)$"), "bullet"),
     (re.compile(r"^(?P<i> *)\d+[.)] (?P<t>.*)$"), "number"),
-    (re.compile(r"^(?P<h>#{1,3}) (?P<t>.*)$"), "h"),
+    (re.compile(r"^# (?P<t>.*)$"), "h1"),
+    (re.compile(r"^## (?P<t>.*)$"), "h2"),
+    (re.compile(r"^### (?P<t>.*)$"), "h3"),
     (re.compile(r"^> \[!\w+\] ?(?P<t>.*)$"), "callout"),
     (re.compile(r"^> ?(?P<t>.*)$"), "quote"),
 ]
@@ -53,31 +55,60 @@ def _link(label: str, src: str) -> str:
     return f"[{label}]({src})" if src else label
 
 
+def _fenced(b: Block, text: str) -> str:
+    fence = "`" * max([3, *(len(run) + 1 for run in _TICKS.findall(b.text))])  # longer than any fence in the code
+    return f"{fence}{b.language}\n{text}\n{fence}"
+
+
+def _card(b: Block, _: str) -> str:
+    return _link(b.name or b.src, b.src)
+
+
+def _player(b: Block, caption: str) -> str:
+    return _link(caption or b.src, b.src)
+
+
+_FORMS: dict[str, Callable[[Block, str], str]] = {  # the types that are not "prefix and text"
+    "code": _fenced,
+    "divider": lambda b, text: "---",
+    "callout": lambda b, text: f"> [!NOTE] {text}",
+    "table": lambda b, text: _table(b.rows, b.header) if b.rows else "",
+    "image": lambda b, text: f"![{text}]({b.src})" if b.src else text,
+    "file": _card,
+    "pdf": _card,
+    "bookmark": _card,
+    "audio": _player,
+    "video": _player,
+    "equation": lambda b, text: f"$$ {b.text} $$" if b.text else "",
+}
+
+
+def _next_number(runs: dict[int, int], indent: int) -> int:
+    """The number of the next item at `indent`; the deeper lists start again."""
+    for k in [k for k in runs if k > indent]:
+        del runs[k]
+    runs[indent] = runs.get(indent, 0) + 1
+    return runs[indent]
+
+
 def _text(b: Block, runs: dict[int, int]) -> str:
     text = b.text if b.type == "code" else inline_to_markdown(b.text)
     pad = "  " * b.indent
     if b.type == "number":
-        for k in [k for k in runs if k > b.indent]:
-            del runs[k]
-        runs[b.indent] = runs.get(b.indent, 0) + 1
-        return f"{pad}{runs[b.indent]}. {text}"
-    fence = "`" * max([3, *(len(run) + 1 for run in _TICKS.findall(b.text))])  # longer than any fence in the code
-    simple = {
-        "code": f"{fence}{b.language}\n{text}\n{fence}",
-        "divider": "---",
-        "callout": f"> [!NOTE] {text}",
-        "table": _table(b.rows, b.header) if b.rows else "",
-        "image": f"![{text}]({b.src})" if b.src else text,
-        "file": _link(b.name or b.src, b.src),
-        "pdf": _link(b.name or b.src, b.src),
-        "bookmark": _link(b.name or b.src, b.src),
-        "audio": _link(text or b.src, b.src),
-        "video": _link(text or b.src, b.src),
-        "equation": f"$$ {b.text} $$" if b.text else "",
-    }
-    if b.type in simple:
-        return simple[b.type]
+        return f"{pad}{_next_number(runs, b.indent)}. {text}"
+    if form := _FORMS.get(b.type):
+        return form(b, text)
     return f"{pad}{'- [x] ' if b.checked else _PREFIX.get(b.type, '')}{text}"
+
+
+def _shown(kids: dict[str, list[Block]], parent: str, held: dict[str, Block], col: int | None) -> Iterator[Block]:
+    """The blocks written under `parent` (and in its column `col`); a synced block gives way to its source."""
+    for item in kids.get(parent, ()):
+        if col is not None and item.col != col:
+            continue
+        b = held.get(item.ref) if item.type == "synced" else item
+        if b is not None and b.type != "view":
+            yield b
 
 
 def _emit(
@@ -88,12 +119,7 @@ def _emit(
     col: int | None = None,
 ) -> None:
     runs: dict[int, int] = {}
-    for item in kids.get(parent, ()):
-        if col is not None and item.col != col:
-            continue
-        b = held.get(item.ref) if item.type == "synced" else item  # a synced block gives way to its source
-        if b is None or b.type == "view":
-            continue
+    for b in _shown(kids, parent, held, col):
         if b.type != "number":
             runs = {}
         if b.type == "toggle":
@@ -121,6 +147,11 @@ def blocks_to_markdown(blocks: Iterable[Block], sources: Mapping[str, Iterable[B
     held = {b.id: b for b in (*items, *extra)}
     pieces: list[tuple[str, str]] = []
     _emit(children((*items, *(b for b in extra if b.parent))), "", pieces, held)
+    return _join(pieces)
+
+
+def _join(pieces: list[tuple[str, str]]) -> str:
+    """A blank line between pieces, none between two items of the same list."""
     out, prev = "", ""
     for kind, text in pieces:
         out += (("\n" if kind in LISTS and kind == prev else "\n\n") if out else "") + text
@@ -151,15 +182,15 @@ def _read_table(lines: list[str], i: int, new: str, parent: str) -> tuple[Block,
 def _structure(line: str, stack: list[dict[str, Any]], out: list[Block], new: str) -> bool:
     """A line that opens or closes a toggle or the columns: handles it (returns `True`) or leaves it to the reader."""
     text = line.strip()
-    top = stack[-1] if stack else None
-    if text == "</details>" and top and top["kind"] == "toggle":
+    top = stack[-1] if stack else {}
+    if text == "</details>" and top.get("kind") == "toggle":
         stack.pop()
     elif text == COLUMNS_OPEN:
         stack.append({"id": new, "kind": "columns", "col": 0, "at": len(out)})
         out.append(Block(new, "columns", **_where(top)))
-    elif text == COLUMN_NEXT and top and top["kind"] == "columns":
+    elif text == COLUMN_NEXT and top.get("kind") == "columns":
         top["col"] = min(top["col"] + 1, max(COLUMN_COUNTS) - 1)
-    elif text == COLUMNS_CLOSE and top and top["kind"] == "columns":
+    elif text == COLUMNS_CLOSE and top.get("kind") == "columns":
         stack.pop()
         cols = min(max(top["col"] + 1, min(COLUMN_COUNTS)), max(COLUMN_COUNTS))
         out[top["at"]] = replace(out[top["at"]], cols=cols)
@@ -184,34 +215,42 @@ def markdown_to_blocks(text: str) -> tuple[Block, ...]:
     stack: list[dict[str, Any]] = []  # the open toggles and columns
     i = 0
     while i < len(lines):
-        line, i = lines[i], i + 1
         new = f"b{len(out) + 1}"
         where = _where(stack[-1] if stack else None)
-        if not line.strip() or _structure(line, stack, out, new):
+        if not lines[i].strip() or _structure(lines[i], stack, out, new):
+            i += 1
             continue
-        if m := _DETAILS.match(line.strip()):
-            title = _SUMMARY.match(lines[i].strip()) if i < len(lines) else None
-            i += bool(title)
-            out.append(
-                Block(
-                    new, "toggle", inline_from_markdown(title["title"]) if title else "", open=bool(m["open"]), **where
-                )
-            )
+        block, i = _read_block(lines, i, new, where)
+        out.append(block)
+        if block.type == "toggle":
             stack.append({"id": new, "kind": "toggle", "col": 0, "at": len(out) - 1})
-        elif (m := FENCE.match(line)) and not m["indent"]:
-            mark = m["mark"]
-            end = next(
-                (n for n in range(i, len(lines)) if lines[n].startswith(mark) and closes_fence(mark, lines[n])),
-                len(lines),
-            )
-            out.append(Block(new, "code", "\n".join(lines[i:end]), language=_language(line[len(mark) :]), **where))
-            i = end + 1
-        elif line.lstrip().startswith("|") and i < len(lines) and _SEPARATOR.match(lines[i].strip()):
-            block, i = _read_table(lines, i - 1, new, where["parent"])
-            out.append(replace(block, col=where.get("col", 0)))
-        else:
-            out.append(replace(_line_block(new, line, where["parent"]), col=where.get("col", 0)))
     return clean_blocks(out)
+
+
+def _read_block(lines: list[str], i: int, new: str, where: dict[str, Any]) -> tuple[Block, int]:
+    """The block that starts at `lines[i]` and the index after it."""
+    line = lines[i]
+    if m := _DETAILS.match(line.strip()):
+        title = _SUMMARY.match(lines[i + 1].strip()) if i + 1 < len(lines) else None
+        caption = inline_from_markdown(title["title"]) if title else ""
+        return Block(new, "toggle", caption, open=bool(m["open"]), **where), i + (2 if title else 1)
+    if (m := FENCE.match(line)) and not m["indent"]:
+        return _read_fence(lines, i, new, m["mark"], where)
+    if line.lstrip().startswith("|") and i + 1 < len(lines) and _SEPARATOR.match(lines[i + 1].strip()):
+        block, end = _read_table(lines, i, new, where["parent"])
+    else:
+        block, end = _line_block(new, line, where["parent"]), i + 1
+    return replace(block, col=where.get("col", 0)), end
+
+
+def _read_fence(lines: list[str], i: int, new: str, mark: str, where: dict[str, Any]) -> tuple[Block, int]:
+    """The code block of the fence at `lines[i]` (up to its closing fence or the end) and the index after it."""
+    end = next(
+        (n for n in range(i + 1, len(lines)) if lines[n].startswith(mark) and closes_fence(mark, lines[n])),
+        len(lines),
+    )
+    code = "\n".join(lines[i + 1 : end])
+    return Block(new, "code", code, language=_language(lines[i][len(mark) :]), **where), end + 1
 
 
 def _language(info: str) -> str:
@@ -234,9 +273,7 @@ def _line_block(new: str, line: str, parent: str) -> Block:
         if m := pattern.match(line):
             g = m.groupdict()
             text = inline_from_markdown(g["t"])
-            if kind == "h":
-                return Block(new, cast(BlockType, f"h{len(g['h'])}"), text, parent=parent)
             indent = min(len(g.get("i") or "") // 2, MAX_INDENT)
-            done = kind == "todo" and (g.get("c") or " ") in "xX"
+            done = g.get("c") in ("x", "X")
             return Block(new, cast(BlockType, kind), text, checked=done, indent=indent, parent=parent)
     return Block(new, "paragraph", inline_from_markdown(line.strip()), parent=parent)

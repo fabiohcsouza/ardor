@@ -33,26 +33,26 @@ def _text(value: object, what: str, limit: int) -> str:
     return value
 
 
+def _entry(item: Any, owner: str, size: int) -> dict[str, Any]:
+    parts = (item,) if isinstance(item, str) else tuple(item)
+    if not 1 <= len(parts) <= size:
+        raise ValueError(f"{owner}: each item is a name or a tuple of up to {size} parts, got {item!r}")
+    name, description, icon, where = (*parts, None, None, None)[:4]
+    if not isinstance(name, str) or any(c.isspace() for c in name):
+        raise ValueError(f"{owner}: a name has no spaces, got {name!r}")
+    return {
+        "name": _text(name, f"{owner}: a name", _MAX_VALUE),
+        "description": _text(description, f"{owner}: a description", _MAX_TEXT) if description else None,
+        "icon": icon_svg(icon) if icon else None,
+        **({"path": _text(where, f"{owner}: a path", _MAX_TEXT)} if where else {}),
+    }
+
+
 def _entries(items: Iterable[Any], owner: str, limit: int, *, path: bool = False) -> list[dict[str, Any]]:
     """`"name"`, `(name, description)` or `(name, description, icon)` as the dicts the page lists; with `path=True`
     a fourth part, `path`, is a muted text shown after the label."""
-    entries = []
     size = _ENTRY_PARTS + path
-    for item in tuple(items):
-        parts = (item,) if isinstance(item, str) else tuple(item)
-        if not 1 <= len(parts) <= size:
-            raise ValueError(f"{owner}: each item is a name or a tuple of up to {size} parts, got {item!r}")
-        name, description, icon, where = (*parts, None, None, None)[:4]
-        if not isinstance(name, str) or any(c.isspace() for c in name):
-            raise ValueError(f"{owner}: a name has no spaces, got {name!r}")
-        entries.append(
-            {
-                "name": _text(name, f"{owner}: a name", _MAX_VALUE),
-                "description": _text(description, f"{owner}: a description", _MAX_TEXT) if description else None,
-                "icon": icon_svg(icon) if icon else None,
-                **({"path": _text(where, f"{owner}: a path", _MAX_TEXT)} if where else {}),
-            }
-        )
+    entries = [_entry(item, owner, size) for item in tuple(items)]
     if len(entries) > limit:
         raise ValueError(f"{owner}: at most {limit} items, got {len(entries)}")
     return entries

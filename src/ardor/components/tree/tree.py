@@ -108,6 +108,12 @@ def _tree_toggle_handler(
     return functools.wraps(on_toggle)(handler) if on_toggle is not None else handler
 
 
+def _initial(expanded: Any, selected: Any, by_key: dict[str, Any]) -> tuple[list[Any], Any]:
+    """What the page starts with: the expanded ids (none unless a collection) and the selected one, if in the tree."""
+    opened = list(expanded) if isinstance(expanded, (list, tuple, set)) else []
+    return opened, selected if str(selected) in by_key else None
+
+
 class Tree(Node):
     """ARIA tree (arrows, Home/End, Enter). `expanded` and `selected` bind to state like the other controls.
 
@@ -151,8 +157,7 @@ class Tree(Node):
         by_key = {str(item.id): item.id for item in every}
         current_expanded, expanded_setter = bind(expanded, kind="Tree")
         current_selected, selected_setter = bind(selected, kind="Tree")
-        opened = list(current_expanded) if isinstance(current_expanded, (list, tuple, set)) else []
-        chosen = current_selected if str(current_selected) in by_key else None
+        opened, chosen = _initial(current_expanded, current_selected, by_key)
         menu_data, menu_rows, menu_choices = row_menus(menu, every)
         act_data, act_rows, act_choices = row_menus(actions, every)
         data = [item.to_json() for item in items]

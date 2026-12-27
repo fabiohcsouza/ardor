@@ -9,7 +9,7 @@ from datetime import date
 from typing import Any
 
 from ...l10n import pick, t
-from ...tree import Node, Text, bind
+from ...tree import Node, Setter, Text, bind
 from ..form import Input, ToggleGroup
 from ..layout import Column, Row
 from ..pickers import Select
@@ -132,6 +132,14 @@ def _toolbar(
     return parts
 
 
+def _bound_query(query: Any, by_name: dict[str, DataField]) -> tuple[DataQuery, Setter | None]:
+    """The checked query shown and, when `query` is a state field, its writer."""
+    q, set_query = bind(query, kind="DataView")
+    q = q if isinstance(q, DataQuery) else DataQuery()
+    check_query(q, by_name, [n for n, f in by_name.items() if groupable(f)])
+    return q, set_query
+
+
 class DataView(Column):
     """Rows of a database shown through views you switch between, over one shared search, filter and sort.
 
@@ -203,9 +211,7 @@ class DataView(Column):
         spec = specs.get(current) or views[0]
         if name in spec.hidden:
             raise ValueError(f"the title field {name!r} cannot be hidden")
-        q, set_query = bind(query, kind="DataView")
-        q = q if isinstance(q, DataQuery) else DataQuery()
-        check_query(q, by_name, [n for n, f in by_name.items() if groupable(f)])
+        q, set_query = _bound_query(query, by_name)
         write = on_query or set_query
         kept = read(rows, fields, row_key)
         every = kept.records

@@ -152,6 +152,13 @@ def _count_text(picked: int, total: int, select: bool) -> str:
     return t("table.selected_count", picked=picked, count=total) if select else t("table.count", count=total)
 
 
+def _table_state(state: Any) -> tuple[TableState, Setter]:
+    current, setter = bind(state, kind="DataTable")
+    if not isinstance(setter, Setter) or not isinstance(current, TableState):
+        raise TypeError("DataTable needs a TableState field of the state: state=Dash.table")
+    return current, setter
+
+
 class DataTable(Column):
     """Full data table: filter, column menu, sorting, selection, footer and pagination.
 
@@ -180,9 +187,7 @@ class DataTable(Column):
         row_height: int = 44,
         **props: Any,
     ) -> None:
-        current, setter = bind(state, kind="DataTable")
-        if not isinstance(setter, Setter) or not isinstance(current, TableState):
-            raise TypeError("DataTable needs a TableState field of the state: state=Dash.table")
+        current, setter = _table_state(state)
         data = rows if isinstance(rows, tuple) else tuple(rows)
         cols = tuple(columns)
         view = _view(data, cols, current, page_size)

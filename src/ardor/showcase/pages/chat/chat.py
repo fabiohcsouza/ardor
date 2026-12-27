@@ -14,6 +14,28 @@ FOLLOW_UPS = ("Show an example", "Summarize in one sentence")
 THOUGHT_S = 2  # the time shown in "Thought for Ns"
 
 
+def agent_reply(key, text, thought, phase, rating, *, latest):
+    """One answer of the agent: its thought, the tool call and the text."""
+    with ChatMessage(
+        text,
+        name=BOT,
+        avatar=True,
+        on_copy=bool(text),
+        on_retry=ChatState.retry if latest and phase == "done" else None,
+        on_feedback=ChatState.rate if phase == "done" else None,
+        feedback=rating if latest else None,
+        key=key,
+    ):
+        yield ChatThinking(thought, pending=phase == "think", duration=None if phase == "think" else THOUGHT_S)
+        if phase != "think":
+            yield ChatTool(
+                "search_docs",
+                status="running" if phase == "tool" else "done",
+                input={"query": "ardor Chat"},
+                output={"results": 3} if phase != "tool" else None,
+            )
+
+
 def chat_agent(s):
     a = s.chat
     with Column(gap=3, width="100%"):
@@ -25,26 +47,7 @@ def chat_agent(s):
                 if role == "user":
                     yield ChatMessage(text, role="user", on_edit=ChatState.edit if i == last - 1 else None, key=i)
                     continue
-                with ChatMessage(
-                    text,
-                    name=BOT,
-                    avatar=True,
-                    on_copy=bool(text),
-                    on_retry=ChatState.retry if i == last and phase == "done" else None,
-                    on_feedback=ChatState.rate if phase == "done" else None,
-                    feedback=a.rating if i == last else None,
-                    key=i,
-                ):
-                    yield ChatThinking(
-                        thought, pending=phase == "think", duration=None if phase == "think" else THOUGHT_S
-                    )
-                    if phase != "think":
-                        yield ChatTool(
-                            "search_docs",
-                            status="running" if phase == "tool" else "done",
-                            input={"query": "ardor Chat"},
-                            output={"results": 3} if phase != "tool" else None,
-                        )
+                yield agent_reply(i, text, thought, phase, a.rating, latest=i == last)
         if a.turns and not a.working:
             yield ChatSuggestions(*FOLLOW_UPS, on_pick=ChatState.ask)
         yield ChatInput(
@@ -110,6 +113,7 @@ def chat_page(s):
             "Thinks, calls a tool and answers by streaming. Attach (clip, paste an image or drag), "
             "use the suggestions, copy, give 👍/👎, retry or edit your last message.",
             width=48,
+            parts=(agent_reply,),
         ),
         demo(
             chat_basic,

@@ -128,6 +128,9 @@ class _Cell:
         return node.on("change", self.b.write, clean=self.sets(parse, end), echo="leave")
 
 
+_NUMBER_HINTS = {"number": "dataview.number", "count": "dataview.days"}  # shapes that take one number
+
+
 def _editors(cell: _Cell) -> list[Node]:
     """The control or controls for the value of a condition, each sending the new query."""
     flt, key, write = cell.flt, cell.key, cell.b.write
@@ -137,17 +140,8 @@ def _editors(cell: _Cell) -> list[Node]:
         return []
     if sh == "text":
         return [cell.box(value, _text, t("dataview.value"), "value", width=_WIDTH)]
-    if sh in ("number", "count"):
-        return [
-            cell.box(
-                value,
-                _number,
-                t("dataview.days") if sh == "count" else t("dataview.number"),
-                "value",
-                type="number",
-                width=_WIDTH,
-            )
-        ]
+    if sh in _NUMBER_HINTS:
+        return [cell.box(value, _number, t(_NUMBER_HINTS[sh]), "value", type="number", width=_WIDTH)]
     if sh == "pair":
         return [
             cell.box(value[0], _number, t("dataview.from"), "low", 0, type="number", width="4.4rem"),

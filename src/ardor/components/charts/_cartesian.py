@@ -137,6 +137,13 @@ def _runs(values: Sequence[float | None]) -> list[range]:
     return runs
 
 
+def _fill(k: int, top: list[tuple[float, float]], back: list[tuple[float, float]], *, smooth: bool, faded: bool) -> str:
+    """The area between a stretch of a series (`top`) and its base (`back`, right to left)."""
+    shape = _curve(top, smooth) + "L" + _curve(back, smooth)[1:] + "Z"
+    fade = ' opacity="0.4"' if faded else ""
+    return f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"{fade}/>'
+
+
 def _line_shapes(
     series: list[tuple[str, list[float | None]]],
     uppers: list[list[float]],
@@ -167,9 +174,7 @@ def _line_shapes(
             )
             if area:
                 back = [(x_at(i), y_at(lo[i])) for i in reversed(run)]
-                shape = _curve(top, smooth) + "L" + _curve(back, smooth)[1:] + "Z"
-                fade = ' opacity="0.4"' if k in faded else ""
-                fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"{fade}/>')
+                fills.append(_fill(k, top, back, smooth=smooth, faded=k in faded))
         if area:
             gradients.append(
                 f'<linearGradient id="ardor-fill-{k}" x1="0" y1="0" x2="0" y2="1">'

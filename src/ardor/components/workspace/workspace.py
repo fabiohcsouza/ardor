@@ -151,6 +151,40 @@ def _on_split(on_change: Handler, layout: WorkspaceLayout, meta: dict[str, Works
     return bind
 
 
+def _docs(children: tuple[Any, ...]) -> dict[str, Node]:
+    """The children by the document id their `key=` gives."""
+    docs = {}
+    for child in map(coerce, children):
+        if child.key is None:
+            raise TypeError("Workspace: every child needs key=<document id>")
+        docs[str(child.key)] = child
+    return docs
+
+
+def _layout_cleaner(layout: WorkspaceLayout, meta: dict[str, WorkspaceTab]) -> Callable[[Any], WorkspaceLayout]:
+    """Validates the layout the page sends: sound, and with every tab of `layout` that cannot be closed."""
+    pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
+
+    def changed(data: Any) -> WorkspaceLayout:
+        new = parse_layout(data)
+        if not pinned <= {doc for pane in new.panes for doc in pane.tabs}:
+            raise ValueError("Workspace: a tab that cannot be closed was dropped")
+        return check_layout(new, meta)
+
+    return changed
+
+
+def _pane_cleaner(count: int) -> Callable[[Any], int]:
+    """Validates the pane number of a "+" button: one of the `count` panes."""
+
+    def new_pane(data: Any) -> int:
+        if type(data) is not int or not 0 <= data < count:
+            raise ValueError("Workspace: invalid pane")
+        return data
+
+    return new_pane
+
+
 class Workspace(Node):
     """Document tabs in split panes. `tabs` describes every document that exists; `layout` says which are open
     and where; each child has `key=<document id>` and is shown in the pane whose active tab it is.
@@ -199,13 +233,7 @@ class Workspace(Node):
             raise ValueError(f"Workspace: variant must be 'card' or 'flush', got {variant!r}")
         meta = {t.id: t for t in tabs}
         check_layout(layout, meta)
-        docs = {}
-        for child in map(coerce, children):
-            if child.key is None:
-                raise TypeError("Workspace: every child needs key=<document id>")
-            docs[str(child.key)] = child
-        pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
-
+        docs = _docs(children)
         label = pick(label, "workspace.label")
         start, text = _empty(empty)
         ctx = _Build(
@@ -226,20 +254,6 @@ class Workspace(Node):
             **props,
         )
         if on_change is not None:
-
-            def changed(data: Any) -> WorkspaceLayout:
-                new = parse_layout(data)
-                if not pinned <= {doc for pane in new.panes for doc in pane.tabs}:
-                    raise ValueError("Workspace: a tab that cannot be closed was dropped")
-                return check_layout(new, meta)
-
-            self.on("change", _spread(on_change), clean=changed)
+            self.on("change", _spread(on_change), clean=_layout_cleaner(layout, meta))
         if on_new is not None:
-            count = len(layout.panes)
-
-            def new_pane(data: Any) -> int:
-                if type(data) is not int or not 0 <= data < count:
-                    raise ValueError("Workspace: invalid pane")
-                return data
-
-            self.on("new", on_new, clean=new_pane)
+            self.on("new", on_new, clean=_pane_cleaner(len(layout.panes)))

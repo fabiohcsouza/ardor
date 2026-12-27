@@ -192,13 +192,17 @@ class Rpc:
                 done(None)
             self.ended()
 
+    def _answer(self, method: str, message: dict[str, Any]) -> None:
+        """Nothing to offer: null, or one null per item of configuration asked."""
+        params = message.get("params")
+        items = params.get("items") if isinstance(params, dict) else None
+        result = [None] * len(items) if method == "workspace/configuration" and isinstance(items, list) else None
+        self._send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
     def _dispatch(self, message: dict[str, Any]) -> None:
         method = message.get("method")
         if isinstance(method, str) and "id" in message:  # a request of the server: answer so it does not wait
-            params = message.get("params")
-            items = params.get("items") if isinstance(params, dict) else None
-            result = [None] * len(items) if method == "workspace/configuration" and isinstance(items, list) else None
-            self._send({"jsonrpc": "2.0", "id": message["id"], "result": result})
+            self._answer(method, message)
         elif isinstance(method, str):
             try:
                 self.handle(method, message.get("params"))

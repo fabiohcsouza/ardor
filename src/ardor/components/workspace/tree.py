@@ -189,17 +189,17 @@ def _check_shape(layout: WorkspaceLayout) -> None:
         raise ValueError(f"Workspace: at most {MAX_PANES} panes")
 
 
-def _check_node(node: WorkspaceNode, known: Collection[str], seen: set[str], depth: int) -> None:
-    if isinstance(node, WorkspacePane):
-        if not node.tabs or node.active not in node.tabs:
-            raise ValueError("Workspace: every pane needs tabs and its active tab among them")
-        for doc in node.tabs:
-            if not isinstance(doc, str) or doc not in known or doc in seen:
-                raise ValueError(f"Workspace: unknown or repeated document {doc!r}")
-            seen.add(doc)
-        return
-    if node.direction not in DIRECTIONS or len(node.children) < 2 or depth >= MAX_DEPTH:
-        raise ValueError(f"Workspace: a split has a direction, two children or more and sits at most {MAX_DEPTH} deep")
+def _check_pane(node: WorkspacePane, known: Collection[str], seen: set[str]) -> None:
+    if not node.tabs or node.active not in node.tabs:
+        raise ValueError("Workspace: every pane needs tabs and its active tab among them")
+    for doc in node.tabs:
+        if not isinstance(doc, str) or doc not in known or doc in seen:
+            raise ValueError(f"Workspace: unknown or repeated document {doc!r}")
+        seen.add(doc)
+
+
+def _check_sizes(node: WorkspaceSplit) -> None:
+    """One per child, or none at all."""
     sizes = node.sizes
     if sizes and (
         len(sizes) != len(node.children)
@@ -207,6 +207,15 @@ def _check_node(node: WorkspaceNode, known: Collection[str], seen: set[str], dep
         or abs(sum(sizes) - 100) > 0.5
     ):
         raise ValueError("Workspace: sizes must be one finite percentage per child, adding up to 100")
+
+
+def _check_node(node: WorkspaceNode, known: Collection[str], seen: set[str], depth: int) -> None:
+    if isinstance(node, WorkspacePane):
+        _check_pane(node, known, seen)
+        return
+    if node.direction not in DIRECTIONS or len(node.children) < 2 or depth >= MAX_DEPTH:
+        raise ValueError(f"Workspace: a split has a direction, two children or more and sits at most {MAX_DEPTH} deep")
+    _check_sizes(node)
     for child in node.children:
         _check_node(child, known, seen, depth + 1)
 
