@@ -42,9 +42,11 @@ from ardor import (
     NavAction,
     NavItem,
     Number,
+    Row,
     Select,
     Shape,
     Sidebar,
+    SidePanel,
     Slider,
     State,
     Switch,
@@ -622,6 +624,27 @@ def icon_panels(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Dock(State):
+    shown: bool = True
+    pinned: bool = True
+
+
+def dock_view(s: Dock):
+    with Row():
+        yield Text(f"{s.shown} {s.pinned}", key="py")
+        yield SidePanel(Text("x"), open=Dock.shown, pinned=Dock.pinned, side="right", key="side")
+
+
+def side_panel(page: Page) -> dict[str, Any]:
+    """The pin floats the panel over the page and the close button hides it; Python hears both."""
+    panel = "document.querySelector('[data-key=side]')"
+    page.js(panel + ".querySelector('[aria-pressed]').click(); true")
+    page.until(f"{panel}.classList.contains('floating') && {panel}.style.marginLeft.startsWith('-')", timeout=5)
+    page.js(panel + ".querySelector('[aria-label*=Close]').click(); true")
+    page.until(f"{panel}.hidden && document.querySelector('[data-key=py]').textContent === 'False False'", timeout=5)
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "refusing": lambda: App(Refusing(), refusing_view),
     "pieces": lambda: App(Refusing(), pieces_view),
@@ -635,6 +658,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "long-menu": lambda: App(Rail(), long_menu_view),
     "cells": lambda: App(Cells(), grid_view),
     "panels": lambda: App(Panels(), panels_view),
+    "dock": lambda: App(Dock(), dock_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
@@ -651,6 +675,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),
     "icon-panels": ("panels", icon_panels),
+    "side-panel": ("dock", side_panel),
     "long-menu": ("long-menu", long_menu),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }

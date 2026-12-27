@@ -38,6 +38,13 @@ class LayoutState(State):
     vsizes: tuple[float, ...] = (65.0, 35.0)
     stack_at: float = 30
     side_w: int = 220
+    panel_open: bool = True
+    panel_pinned: bool = True
+    panel_tab: str = "library"
+
+    def show_panel(self) -> None:
+        self.panel_open = True
+
     collapsed: bool = False
     nav: str = "Inbox"
     unread: int = 3

@@ -391,6 +391,8 @@ PT: dict[str, Label] = {
     # ---- groups
     "groups.resize": "Redimensionar painéis",
     "groups.resize_side": "Redimensionar painel lateral",
+    "groups.pin": "Fixar painel",
+    "groups.close_side": "Fechar painel",
     # ---- image
     "image.too_large": "Imagem grande demais",
     "image.type_unsupported": "Tipo de imagem não suportado",

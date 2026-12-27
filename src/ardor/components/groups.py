@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind
-from ._validate import _clean_number, _clean_text
+from ._validate import _clean_bool, _clean_number, _clean_text
 from .content import Icon
 from .form import _debounce
 from .markdown import inline_html
@@ -308,6 +308,8 @@ class SidePanel(Node):
     `size` is the width in px and accepts a state field (writes on handle release); arrows move 8 px (Shift 32);
     Home/End go to the minimum and maximum. `side` says which side of the page the panel sits on ("left" or "right").
     Put it in a `Row` beside the content: `with Row(): yield SidePanel(...); yield Page(...)`.
+    `open=` bound to a state field adds a close button (False hides the panel). `pinned=` adds a pin button: pinned, the
+    panel sits beside the content; unpinned, it floats over it.
     """
 
     kind = "sidepanel"
@@ -319,7 +321,11 @@ class SidePanel(Node):
         minimum: float = 160,
         maximum: float = 480,
         side: Literal["left", "right"] = "left",
+        open: Any = True,
+        pinned: Any = None,
         on_change: Handler | None = None,
+        on_close: Handler | None = None,
+        on_pin: Handler | None = None,
         **props: Any,
     ) -> None:
         if side not in ("left", "right"):
@@ -328,7 +334,24 @@ class SidePanel(Node):
             raise ValueError(f"SidePanel: needs 0 < minimum <= maximum, got {minimum} and {maximum}")
         current, setter = bind(size, kind="SidePanel")
         width = _clean_number(current, minimum=minimum, maximum=maximum)
-        super().__init__(*children, size=width, minimum=minimum, maximum=maximum, side=side, **props)
+        shown, set_open = bind(open, kind="SidePanel")
+        pin, set_pin = bind(pinned, kind="SidePanel")
+        close = on_close or set_open
+        super().__init__(
+            *children,
+            size=width,
+            minimum=minimum,
+            maximum=maximum,
+            side=side,
+            open=bool(shown),
+            pinned=None if pin is None else bool(pin),
+            closable=close is not None,
+            **props,
+        )
+        if close is not None:
+            self.on("close", close, clean=_clean_bool)
+        if pin is not None:
+            self.on("pin", on_pin or set_pin, clean=_clean_bool)
         self.on(
             "change",
             on_change or setter,

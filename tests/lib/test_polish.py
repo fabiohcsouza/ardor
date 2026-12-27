@@ -108,3 +108,21 @@ def test_code_tokens_reject_unknown_class_and_text(bad_tokens):
         Code("x", tokens=[("x", "name")])
     with pytest.raises(ValueError, match="tokens"):
         Code(tokens=bad_tokens)
+
+
+class Panel(State):
+    shown: bool = True
+    pinned: bool = True
+
+
+def panel_view(s: Panel):
+    yield SidePanel(Text("x"), open=Panel.shown, pinned=Panel.pinned, side="right", key="side")
+
+
+def test_side_panel_pins_and_closes_through_bound_fields():
+    t = Tester(App(Panel(), panel_view))
+    assert t.find("side").props["closable"]
+    t.send("side", "pin", False)
+    t.send("side", "close", False)
+    assert (t.state.pinned, t.state.shown) == (False, False)
+    assert not SidePanel(Text("a")).props["closable"]

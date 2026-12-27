@@ -78,6 +78,33 @@ requires = ["pyardor"]
 requirement_installer_args = ["--no-binary", "proxy-tools"]  # see "Wheel-only installs"
 ```
 
+## Pick your system
+
+=== "Windows"
+
+    A one-folder build with [PyInstaller](#pyinstaller); for an `.msi`, see [Briefcase](#briefcase).
+
+    ```powershell
+    uv run pyinstaller --noconfirm --windowed --name hello --collect-data ardor src\hello\__main__.py
+    ```
+
+=== "Linux"
+
+    One file that runs without Python, as an [AppImage](#appimage).
+
+    ```sh
+    uv run python -m ardor.package --name Hello
+    ```
+
+=== "Android"
+
+    A debug APK with [Briefcase](#android), from a project set up like `examples/android`.
+
+    ```sh
+    cd examples/android
+    uvx --python 3.14 briefcase package android -p debug-apk
+    ```
+
 ## Check a build
 
 Every build below is checked without showing a window:

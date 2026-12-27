@@ -2,6 +2,16 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.68 (2026-12-27)
+
+### Added
+
+- `SidePanel(open=, pinned=)`: a close button and a pin; unpinned, the panel floats over the content.
+
+### Changed
+
+- The outline button is easier to see in the dark theme.
+
 ## 0.0.67 (2026-12-27)
 
 ### Changed
