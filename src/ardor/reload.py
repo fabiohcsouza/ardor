@@ -21,7 +21,7 @@ import sys
 import threading
 import traceback
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from importlib.machinery import SourceFileLoader
 from importlib.util import cache_from_source
 from pathlib import Path
@@ -90,8 +90,7 @@ def import_app(root: Path) -> tuple[App[Any], Callable[[], None]]:
     for name in saved:
         del sys.modules[name]
     importlib.invalidate_caches()
-    fresh = types.ModuleType("__main__")
-    fresh.__dict__.update({k: v for k, v in main.__dict__.items() if k.startswith("__") and k != "__dict__"})
+    fresh = _fresh_main(main)
     sys.modules["__main__"] = fresh
     _captured = []
     try:
@@ -104,10 +103,20 @@ def import_app(root: Path) -> tuple[App[Any], Callable[[], None]]:
         raise
     finally:
         _captured = None
-    JsComponent.registry[:] = [c for c in registry if c.__module__ not in saved] + [
-        c for c in JsComponent.registry if c not in registry
-    ]
+    JsComponent.registry[:] = _merged_registry(registry, JsComponent.registry, saved)
     return app, undo
+
+
+def _fresh_main(main: types.ModuleType) -> types.ModuleType:
+    """An empty `__main__` that keeps the dunder names of the old one."""
+    fresh = types.ModuleType("__main__")
+    fresh.__dict__.update({k: v for k, v in main.__dict__.items() if k.startswith("__") and k != "__dict__"})
+    return fresh
+
+
+def _merged_registry(before: list[Any], after: list[Any], reloaded: Container[str]) -> list[Any]:
+    """The components from before that the project does not define, then those the new import added."""
+    return [c for c in before if c.__module__ not in reloaded] + [c for c in after if c not in before]
 
 
 # ---------------------------------------------------------------- keeping the state
@@ -123,17 +132,22 @@ def _new_class(cls: type) -> type:
     return obj
 
 
+def _port_state(value: State) -> Any:
+    """The old state as an instance of the reloaded class, which must have the same fields."""
+    cls = _new_class(type(value))
+    if not issubclass(cls, State):
+        raise IncompatibleStateError(f"class {cls.__qualname__} is no longer a State")
+    fields = dataclasses.fields(cls)
+    old_names = {f.name for f in dataclasses.fields(value)}
+    if old_names != {f.name for f in fields} or not all(f.init for f in fields):
+        raise IncompatibleStateError(f"the fields of {cls.__qualname__} changed")
+    return cls(**{f.name: _port(value.__dict__[f.name]) for f in fields})
+
+
 def _port(value: Any) -> Any:
     """Carry a value from the old state to the new classes (States, and what is in tuples, lists and dicts)."""
     if isinstance(value, State):
-        cls = _new_class(type(value))
-        if not issubclass(cls, State):
-            raise IncompatibleStateError(f"class {cls.__qualname__} is no longer a State")
-        fields = dataclasses.fields(cls)
-        old_names = {f.name for f in dataclasses.fields(value)}
-        if old_names != {f.name for f in fields} or not all(f.init for f in fields):
-            raise IncompatibleStateError(f"the fields of {cls.__qualname__} changed")
-        return cls(**{f.name: _port(value.__dict__[f.name]) for f in fields})
+        return _port_state(value)
     if isinstance(value, (tuple, list, set, frozenset)):
         return type(value)(_port(v) for v in value)
     if isinstance(value, dict):

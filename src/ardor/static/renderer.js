@@ -1438,7 +1438,7 @@ function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
   const items = [[BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)]];
-  if (list.some((b) => b.type !== "view"))
+  if (blocksViewCopyable(el, list).length)
     items.unshift([BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)]);
   const [only, ...more] = blocksSelRoots(el);
   if (only && !more.length && only.type !== "synced" && only.type !== "view")
@@ -1453,15 +1453,22 @@ function blocksActionItems(el) {
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
       items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
-  const { actions, group_actions } = el._node.p;
+  const { group_actions } = el._node.p;
   const [name, entries, target] = more.length
     ? ["group_action", group_actions, list.map((b) => b.id)]
-    : ["action", only && actions, only?.id];
+    : ["action", only && blocksActionsOf(el, only), only?.id];
   for (const a of entries || []) {
     const run = a.disabled ? null : () => blocksTell(el, name, [target, a.i]);
     items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
   }
   return items;
+}
+
+/** The app's entries for block `b`: the same for all (`actions`), or its own list (`actions_of`: id -> the index in
+ *  `actions_lists`); a block Python has not seen has none. */
+function blocksActionsOf(el, b) {
+  const { actions, actions_lists, actions_of } = el._node.p;
+  return actions || actions_lists?.[actions_of?.[b.id]];
 }
 
 /** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */
@@ -1935,14 +1942,20 @@ function blocksMarkdown(list) {
 function blocksClipCopy(el, ev, cut) {
   if (!el._sel.size || ev.target !== el) return;
   const all = blocksSelList(el);
-  const list = all.filter((b) => b.type !== "view");
+  const list = blocksViewCopyable(el, all);
   if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
-  const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
+  const roots = new Set(blocksViewCopyable(el, blocksSelRoots(el)));
   el._undo.clip = list.flatMap((b) => [b.src, b.image]);
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
+  const views = list.filter((b) => b.type === "view");
+  for (const b of views) el._undo.views.add(b.id);
+  const doc = views.length ? el._undo.doc : undefined;
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
-  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, blocks }));
+  ev.clipboardData.setData(
+    BLOCKS_CLIP_MIME,
+    JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, doc, blocks }),
+  );
   blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
@@ -1956,7 +1969,8 @@ function blocksClipAddress(el, b, value) {
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
 
-/** `{ blocks, short }` of a pasted JSON (`short`: a text was cut), or `null` if it is not ours or not valid (no new ids yet). */
+/** `{ blocks, short, lost }` of a pasted JSON (`short`: a text was cut; `lost`: a view was left out), or `null` if it is
+ *  not ours or not valid (no new ids yet). */
 function blocksClipRead(el, raw) {
   if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
   let data;
@@ -1980,7 +1994,7 @@ function blocksClipRead(el, raw) {
       b.id.length <= 64 &&
       !seen.has(b.id) &&
       BLOCK_LABELS[b.type] &&
-      b.type !== "view" && // only the app makes one
+      (b.type !== "view" || data.app === p.clip) && // only the app makes one; its editors copy it
       (b.text || "").length <= p.max_text;
     if (!ok) return null;
     seen.add(b.id);
@@ -1992,13 +2006,14 @@ function blocksClipRead(el, raw) {
     short ||= text.length > p.max_text;
     return blocksCut(text, p.max_text);
   };
-  const blocks = blocksFrom(list).map((b) => ({
+  const here = list.filter((b) => b.type !== "view" || blocksViewKnown(el, data.doc, b.id));
+  const blocks = blocksFrom(here).map((b) => ({
     ...b,
     text: BLOCKS_RAW.includes(b.type) ? b.text : fit(b),
     src: blocksClipAddress(el, b, b.src),
     image: blocksClipAddress(el, b, b.image),
   }));
-  return { blocks, short };
+  return { blocks, short, lost: here.length < list.length };
 }
 
 /** The blocks of `made` Python takes: a synced one needs its source in the document, in `sources` or among them. */
@@ -2034,7 +2049,8 @@ function blocksClipPut(el, blocks, at) {
 }
 
 /** Pasted `blocks` after block `at`; they come out selected. */
-function blocksClipInsert(el, { blocks, short }, at) {
+function blocksClipInsert(el, { blocks, short, lost }, at) {
+  if (!blocks.length) return blocksSay(el, UI.t("blocks.view_no_copy")); // all there was is a view from elsewhere
   if (blocksFull(el, blocks.length)) return;
   const copies = () => el._blocks.filter((b) => b.type === "synced").length;
   const due = copies() + blocks.filter((b) => b.type === "synced").length;
@@ -2048,6 +2064,7 @@ function blocksClipInsert(el, { blocks, short }, at) {
   }
   if (short) blocksSay(el, UI.t("blocks.paste_short"));
   if (copies() < due) blocksSay(el, UI.t("blocks.source_removed")); // after what the selection says
+  if (lost) blocksSay(el, UI.t("blocks.view_no_copy"));
 }
 
 /** Paste in a text block: our blocks go after it (after the copy, in a synced one); anything else is left to the text
@@ -3857,6 +3874,7 @@ function blocksAdopt(el, value) {
   const typed = blocksTyped(el);
   const incoming = blocksFrom(value);
   el._base = blocksBaseOf(incoming); // the next change is told against it
+  for (const b of incoming) el._undo.copies.delete(b.id); // Python has it: an undo and redo copies nothing again
   const key = blocksKey(incoming);
   const at = el._inflight.indexOf(key);
   if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
@@ -3870,6 +3888,7 @@ function blocksAdopt(el, value) {
   if (blocksKey(next) !== blocksKey(el._blocks)) {
     el._inflight = [];
     el._sent = typed ? null : blocksKey(next);
+    blocksViewForget(el, incoming);
     blocksUndoOver(el, incoming, next);
     blocksSync(el);
   }
@@ -4096,6 +4115,7 @@ function blocksClone(el, list, where) {
     used.add(id);
     fresh.set(b.id, id);
   }
+  for (const b of list) if (b.type === "view") el._undo.copies.set(fresh.get(b.id), b.id);
   const made = list.map((b) => {
     const inside = fresh.has(b.parent);
     const spot = inside || !where ? b : where;
@@ -4135,7 +4155,7 @@ function blocksSelDelete(el) {
 
 function blocksSelDuplicate(el) {
   const all = blocksSelList(el);
-  const list = all.filter((b) => b.type !== "view"); // a view has one component: it is not copied
+  const list = blocksViewCopyable(el, all);
   if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
   if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);
@@ -5798,6 +5818,7 @@ UI.blocksTree = {
 // one block within a pause is one step; opening a toggle is none. A document from the app takes out the steps
 // on what it changed (`blocksUndoOver`).
 // `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
+// `doc`, `views` and `copies` are for the view blocks (view.js).
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
 const BLOCKS_UNDO_PAUSE = 800; // ms between two edits of a block that still make one step
@@ -5808,6 +5829,9 @@ const blocksUndoNew = (el) => ({
   next: [],
   busy: false,
   clip: [],
+  doc: Math.random().toString(36).slice(2), // names the document in the clipboard
+  views: new Set(), // ids of the views copied or cut from it
+  copies: new Map(), // new view id -> the one it copies, until Python has it
 });
 const blocksUndoCopy = (b) => blocksFrom([b])[0];
 
@@ -5999,6 +6023,32 @@ function blocksViewPlace(el) {
   if (el._park) for (const child of [...el._park.children]) el._slot.append(child); // a synced copy has no park
 }
 
+// ---------------------------------------------------------------- copies (only with `on_copy_view`: `copies_views`)
+
+/** The blocks of `list` this editor may copy: a view only when the app copies what is behind it. */
+const blocksViewCopyable = (el, list) => (el._node.p.copies_views ? list : list.filter((b) => b.type !== "view"));
+
+/** May the view `id`, from a clipboard written by the document `doc`, be pasted? Only one of this document: it is in
+ *  it, or it was copied or cut from it (Python then has it among the removed ones). */
+function blocksViewKnown(el, doc, id) {
+  if (!el._node.p.copies_views || doc !== el._undo.doc) return false;
+  return el._undo.views.has(id) || el._blocks.some((b) => b.id === id && b.type === "view");
+}
+
+/** Adds to a change the source of each new view in it (`copies`: new id -> source id). */
+function blocksViewSources(el, data) {
+  const fresh = data.blocks.filter((p) => el._undo.copies.has(p.id) && !el._base.by.has(p.id));
+  if (fresh.length) data.copies = Object.fromEntries(fresh.map((p) => [p.id, el._undo.copies.get(p.id)]));
+  return data;
+}
+
+/** The app showed another document: what was cut from the old one is gone for Python too. */
+function blocksViewForget(el, incoming) {
+  el._undo.views.clear();
+  const here = new Set(el._blocks.map((b) => b.id));
+  if (!incoming.some((b) => here.has(b.id))) el._undo.doc = Math.random().toString(36).slice(2);
+}
+
 /** Is `target` inside a component a view block of this editor holds? Then the event is not the editor's. */
 function blocksInView(el, target) {
   const holder = target?.parentElement?.closest(".ui-block-view");
@@ -6006,7 +6056,17 @@ function blocksInView(el, target) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksView = { blocksViewBuild, blocksViewSlot, blocksViewPark, blocksViewPlace, blocksInView };
+UI.blocksView = {
+  blocksViewBuild,
+  blocksViewSlot,
+  blocksViewPark,
+  blocksViewPlace,
+  blocksViewCopyable,
+  blocksViewKnown,
+  blocksViewSources,
+  blocksViewForget,
+  blocksInView,
+};
 
 // ---- src/kinds/blocks/wire.js
 // BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
@@ -6075,7 +6135,7 @@ function blocksDeltaNow(el) {
     if (!patches.has(b.id)) data.blocks.push(patch);
     for (const key of el._ahead.get(b.id)) patch[key] = b[key];
   }
-  return data.order || data.blocks.length ? data : null;
+  return data.order || data.blocks.length ? blocksViewSources(el, data) : null;
 }
 
 /** Marks the fields of a change as told. */
@@ -6221,6 +6281,7 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop.startsWith("actions")) return true; // read when the block menu opens
     if (prop === "media") {
       blocksPointMedia(el);
       return true;
@@ -26335,6 +26396,13 @@ function wsLook(el, p) {
   if (p.tab_height) el.style.setProperty("--ws-tab-height", p.tab_height);
   else el.style.removeProperty("--ws-tab-height");
 }
+
+/** The component of `empty=`: there only while no document is open. */
+UI.kind("workspace-empty", {
+  create() {
+    return UI.h("div", "ui-ws-empty");
+  },
+});
 
 UI.kind("workspace", {
   create(node) {

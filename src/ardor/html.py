@@ -49,22 +49,33 @@ def _text(value: object, handlers: dict[str, Callable[..., Any]]) -> str:
     return html.escape(str(value))
 
 
+def _event_attr(name: str, value: object, handlers: dict[str, Callable[..., Any]]) -> str:
+    """`on...=`: keep the function in `handlers` and write its id."""
+    if not callable(value):
+        raise ValueError(f"{name}= takes only a Python function, not text (prevents injected JS)")
+    handler_id = f"h{len(handlers) + 1}"
+    handlers[handler_id] = value
+    return f'data-on-{html.escape(name.lower()[2:])}="{handler_id}"'
+
+
+def _joined(lower: str, value: object) -> object:
+    """A `style` dict and a `class` list as their text; anything else as it is."""
+    if isinstance(value, dict) and lower == "style":
+        return ";".join(f"{str(k).replace('_', '-')}:{v}" for k, v in value.items())
+    if isinstance(value, (list, tuple)) and lower == "class":
+        return " ".join(str(v) for v in value if v)
+    return value
+
+
 def _attr(name: str, value: object, handlers: dict[str, Callable[..., Any]]) -> str:
     lower = name.lower()
     if lower.startswith("on"):
-        if not callable(value):
-            raise ValueError(f"{name}= takes only a Python function, not text (prevents injected JS)")
-        handler_id = f"h{len(handlers) + 1}"
-        handlers[handler_id] = value
-        return f'data-on-{html.escape(lower[2:])}="{handler_id}"'
+        return _event_attr(name, value, handlers)
     if value is None or value is False:
         return ""
     if value is True:
         return name
-    if isinstance(value, dict) and lower == "style":
-        value = ";".join(f"{str(k).replace('_', '-')}:{v}" for k, v in value.items())
-    elif isinstance(value, (list, tuple)) and lower == "class":
-        value = " ".join(str(v) for v in value if v)
+    value = _joined(lower, value)
     text = str(value)
     local = lower == "src" and isinstance(value, Url)  # `media_url()` in a native window
     if lower in _URL_ATTRS and not (local or _SAFE_URL.match(text.strip())):

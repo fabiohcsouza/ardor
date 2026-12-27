@@ -40,6 +40,13 @@ MAX_RANGE = 10_000  # cells one copy, paste or clear over a windowed grid may re
 EMPTY = {"text": "", "url": "", "checkbox": False, "multi": ()}  # what clearing a cell leaves, by column type
 
 
+def _check_options(key: str, kind: str, options: tuple[str, ...]) -> None:
+    if kind in ("select", "multi") and not options:
+        raise ValueError(f"column {key!r} ({kind}) needs options")
+    if len(set(options)) != len(options) or not all(isinstance(o, str) and o for o in options):
+        raise ValueError(f"options of column {key!r} must be unique non-empty texts")
+
+
 @dataclass(frozen=True, slots=True)
 class GridColumn:
     """`DataGrid` column. `key` is the row field; `type` says how the cell is shown, edited and validated.
@@ -66,11 +73,7 @@ class GridColumn:
         if self.type not in GRID_TYPES:
             raise ValueError(f"unknown type {self.type!r}; use {', '.join(GRID_TYPES)}")
         object.__setattr__(self, "options", tuple(self.options))
-        picks = self.type in ("select", "multi")
-        if picks and not self.options:
-            raise ValueError(f"column {self.key!r} ({self.type}) needs options")
-        if len(set(self.options)) != len(self.options) or not all(isinstance(o, str) and o for o in self.options):
-            raise ValueError(f"options of column {self.key!r} must be unique non-empty texts")
+        _check_options(self.key, self.type, self.options)
         if self.width is not None and not 0 < self.width <= MAX_WIDTH:
             raise ValueError(f"width of column {self.key!r} outside 1..{MAX_WIDTH}")
         if self.format not in (None, "money") or (self.format and self.type != "number"):
@@ -342,6 +345,16 @@ def _clean_ids(data: Any, rows: dict[str | int, Any]) -> tuple[str | int, ...]:
 def _clean_window_ids(data: Any, known: dict[str | int, Any]) -> tuple[str | int, ...]:
     """The rows to delete from a windowed grid: a list of ids, or `{"all": [ids left out]}` after "select all" (the
     page does not hold the rows). Ids that are not rows any more (a filter dropped them) are left out."""
+    listed, left = _listed_ids(data, known)
+    skip = set(left)
+    ids = tuple(i for i in dict.fromkeys(listed) if i in known and i not in skip)
+    if not ids:
+        raise ValueError("unknown row")
+    return ids
+
+
+def _listed_ids(data: Any, known: dict[str | int, Any]) -> tuple[Any, Any]:
+    """The ids the page asks to delete and those it leaves out."""
     left = None
     if isinstance(data, dict) and set(data) == {"all"} and isinstance(data["all"], (list, tuple)):
         left, data = data["all"], list(known)
@@ -349,22 +362,24 @@ def _clean_window_ids(data: Any, known: dict[str | int, Any]) -> tuple[str | int
         not isinstance(i, bool) and isinstance(i, (str, int)) for i in (*data, *(left or ()))
     ):
         raise ValueError("invalid row list")
-    skip = set(left or ())
-    ids = tuple(i for i in dict.fromkeys(data) if i in known and i not in skip)
-    if not ids:
-        raise ValueError("unknown row")
-    return ids
+    return data, left or ()
+
+
+def _is_width(width: Any) -> bool:
+    """A column width the page may send; `None` is the default one."""
+    return width is None or (not isinstance(width, bool) and isinstance(width, (int, float)) and 0 < width <= MAX_WIDTH)
+
+
+def _is_pairs(data: Any) -> bool:
+    return isinstance(data, (list, tuple)) and all(isinstance(i, (list, tuple)) and len(i) == 2 for i in data)
 
 
 def _clean_layout(data: Any, cols: dict[str, GridColumn]) -> tuple[tuple[str, int | None], ...]:
-    if not isinstance(data, (list, tuple)) or not all(isinstance(i, (list, tuple)) and len(i) == 2 for i in data):
+    if not _is_pairs(data):
         raise ValueError("invalid column order")
     out = []
     for key, width in data:
-        valid = width is None or (
-            not isinstance(width, bool) and isinstance(width, (int, float)) and 0 < width <= MAX_WIDTH
-        )
-        if not isinstance(key, str) or key not in cols or not valid:
+        if not isinstance(key, str) or key not in cols or not _is_width(width):
             raise ValueError("invalid column or width")
         out.append((key, None if width is None else round(width)))
     if sorted(k for k, _ in out) != sorted(cols):
@@ -380,6 +395,28 @@ def _wire_rows(
         return {"windowed": True, "count": len(items), "version": current_builder().table_version(items)}
     rows = [{"id": i, "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}} for i, r in zip(ids, items, strict=True)]
     return {"rows": rows}
+
+
+def _columns_by_key(columns: Sequence[GridColumn]) -> dict[str, GridColumn]:
+    cols = {c.key: c for c in columns}
+    if not cols or len(cols) != len(columns):
+        raise ValueError("DataGrid needs columns with unique `key`s")
+    return cols
+
+
+def _rows_by_id(ids: list[str | int], items: tuple[Any, ...]) -> dict[str | int, Any]:
+    by_id = dict(zip(ids, items, strict=True))
+    if len(by_id) != len(items):
+        raise ValueError("DataGrid row `id`s must be unique")
+    return by_id
+
+
+def _grid_icons(cols: dict[str, GridColumn], on_add: Handler | None) -> dict[str, str | None]:
+    """The icons the page draws; the calendar one only with a date column."""
+    return {
+        "add_icon": icon_svg("plus") if on_add else None,
+        "calendar_icon": icon_svg("calendar") if any(c.type == "date" for c in cols.values()) else None,
+    }
 
 
 class DataGrid(Node):
@@ -429,14 +466,10 @@ class DataGrid(Node):
         window: bool | None = None,
         **props: Any,
     ) -> None:
-        cols = {c.key: c for c in columns}
-        if not cols or len(cols) != len(columns):
-            raise ValueError("DataGrid needs columns with unique `key`s")
+        cols = _columns_by_key(columns)
         items = tuple(rows)
         ids = [_row_id(row) for row in items]
-        by_id = dict(zip(ids, items, strict=True))
-        if len(by_id) != len(items):
-            raise ValueError("DataGrid row `id`s must be unique")
+        by_id = _rows_by_id(ids, items)
         windowed = len(items) > WINDOW_ROWS if window is None else window
         wire = _wire_rows(items, ids, cols, windowed)
         super().__init__(
@@ -447,8 +480,7 @@ class DataGrid(Node):
             addable=True if on_add else None,
             deletable=True if on_delete else None,
             openable=True if on_open else None,
-            add_icon=icon_svg("plus") if on_add else None,
-            calendar_icon=icon_svg("calendar") if any(c.type == "date" for c in cols.values()) else None,
+            **_grid_icons(cols, on_add),
             label=label,
             **props,
         )

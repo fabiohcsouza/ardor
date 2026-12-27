@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import BarChart, Button, Markdown, Row, Table, TableColumn, Text, TextArea, Workspace
+from ardor import BarChart, Button, Column, Markdown, Row, Table, TableColumn, Text, TextArea, Workspace
 
 from ...components import demo, page
 from ...registry import docs
@@ -93,6 +93,24 @@ def workspace_flush(s):
     )
 
 
+def workspace_start(s):
+    buttons = [
+        Button(f"Open {DOCS[d].title}", on_click=WorkspaceState.start_open, value=d, size="sm", key=f"start-{d}")
+        for d in ("notes", "todo")
+    ]
+    start = Column(Text("Nothing is open.", muted=True), Row(*buttons, gap=2), gap=2, align="center")
+    yield Workspace(
+        s.workspace.start_layout,
+        Markdown(NOTES, key="notes"),
+        Text("A list lives here.", key="todo"),
+        tabs=DOCS.values(),
+        on_change=WorkspaceState.start_change,
+        empty=start,
+        height=56,
+        width="100%",
+    )
+
+
 @docs("layout", "Workspace")
 def workspace(s):
     yield page(
@@ -110,6 +128,12 @@ def workspace(s):
             workspace_keep_alive,
             "Keep alive",
             "Scroll the text, type in the draft and switch tabs: the scroll and the caret stay where they were.",
+            width=56,
+        ),
+        demo(
+            workspace_start,
+            "Start screen",
+            "`empty=` also takes a component, shown while no document is open. Close every tab to see it again.",
             width=56,
         ),
         demo(workspace_read_only, "Read only", "Without `on_change` the tabs do not react.", width=56),
@@ -133,7 +157,7 @@ def workspace(s):
             "`WorkspaceTab(keep_alive=...)` sets it for one document.",
             "variant": '`"card"` (default) or `"flush"`: no border and no radius.',
             "tab_height": "Height of the tab strip: px, or a CSS length like `2rem` (default `2.25rem`).",
-            "empty": "Text shown when no document is open.",
+            "empty": "Shown while no document is open: a text, or a component that fills the workspace, centred.",
             "label": "Name of the tab strips for screen readers.",
         },
         also=("WorkspaceTab", "WorkspaceLayout", "WorkspaceSplit", "WorkspacePane", "open_doc", "close_doc", "split"),

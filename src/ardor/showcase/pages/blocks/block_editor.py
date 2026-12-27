@@ -84,6 +84,12 @@ def blocks_focus(s):
     yield Text(f"Focused on: {s.blocks.root or 'the whole document'}", muted=True, size="sm")
 
 
+def report_actions(block: Block) -> list[MenuItem]:
+    """The app's entries of the block menu, by the block."""
+    what = "chart" if block.type == "view" else "block"
+    return [MenuItem(f"Move {what} to top", key="top", icon="arrow-up")]
+
+
 def blocks_views(s):
     charts = [BarChart(SALES, label="Sales", key=b.id) for b in s.blocks.report if b.type == "view"]
     yield BlockEditor(
@@ -92,10 +98,12 @@ def blocks_views(s):
         on_change=BlocksState.reported,
         slash=[MenuItem("Insert chart", key="chart", icon="chart-column")],
         on_slash=BlocksState.insert_chart,
-        actions=[MenuItem("Move to top", key="top", icon="arrow-up")],
+        actions=report_actions,
         on_action=BlocksState.move_to_top,
+        on_copy_view=BlocksState.copy_chart,
         key="report",
     )
+    yield Text(f"Last copy: {s.blocks.copied or 'none yet'}", muted=True, size="sm")
 
 
 def blocks_selection(s):
@@ -193,7 +201,9 @@ def block_editor(s):
             "App components and menu entries",
             "A `view` block shows the child whose `key=` is its id. `slash=` adds entries to the `/` list and "
             "`actions=` to the handle menu; both handlers get `(state, block_id, key)` and change the document. "
-            "Only the app makes a view: here Insert chart does.",
+            "`actions=` is a function here, so a chart and a text get their own entries. "
+            "Only the app makes a view: here Insert chart does, and `on_copy_view` lets Duplicate, copy and paste "
+            "take a chart along.",
             width=44,
         ),
         demo(
@@ -227,8 +237,11 @@ def block_editor(s):
             "*views": "One component per `view` block, with its id as `key=`. Also as children in a `with`.",
             "slash": "Entries of the app for the `/` list, after the block types: `MenuItem`s with no `on_click`.",
             "on_slash": "Handler `(state, block_id, key)` for a pick in `slash`; the `/search` is already gone.",
-            "actions": "Entries of the app for the menu of the handle, shown when one block is selected.",
+            "actions": "Entries of the app for the menu of the handle, shown when one block is selected: a list, or a "
+            "function `(block) -> list` for entries that depend on the block.",
             "on_action": "Handler `(state, block_id, key)` for a pick in `actions`.",
+            "on_copy_view": "Handler `(state, block_id, new_id)` that copies the data behind a view block. With it, "
+            "view blocks can be duplicated, copied, cut and pasted; it runs before `on_change` and `on_blocks`.",
             "group_actions": "Entries of the app for the same menu, shown when several blocks are selected.",
             "on_group_action": "Handler `(state, block_ids, key)`: every selected id, in the order of the document.",
             "text_actions": "Buttons of the app in the bar over selected text, after the link.",

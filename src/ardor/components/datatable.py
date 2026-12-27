@@ -74,19 +74,35 @@ def _searched(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], query: str) 
     return [n for n in order if any(needle in c.text(c.raw(rows[n], i)).casefold() for i, c in fields)]
 
 
-def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState) -> list[int]:
-    order = _searched(rows, cols, state.query)
-    by_name = {col.name: (i, col) for i, col in enumerate(cols)}
-    for name, text in state.filters:
+def _by_filters(
+    rows: tuple[Any, ...], order: list[int], by_name: dict[str, tuple[int, TableColumn]], filters: Any
+) -> list[int]:
+    """The rows of `order` that have the text of each column filter."""
+    for name, text in filters:
         if name in by_name and text:
             i, col = by_name[name]
             needle = text.casefold()
             order = [n for n in order if needle in col.text(col.raw(rows[n], i)).casefold()]
-    for name, values in state.picks:
+    return order
+
+
+def _by_picks(
+    rows: tuple[Any, ...], order: list[int], by_name: dict[str, tuple[int, TableColumn]], picks: Any
+) -> list[int]:
+    """The rows of `order` that have one of the ticked values of each column."""
+    for name, values in picks:
         if name in by_name and values:
             i, col = by_name[name]
             wanted = set(values)
             order = [n for n in order if col.text(col.raw(rows[n], i)) in wanted]
+    return order
+
+
+def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState) -> list[int]:
+    order = _searched(rows, cols, state.query)
+    by_name = {col.name: (i, col) for i, col in enumerate(cols)}
+    order = _by_filters(rows, order, by_name, state.filters)
+    order = _by_picks(rows, order, by_name, state.picks)
     if state.sort is not None and state.sort[0] in by_name:
         i, col = by_name[state.sort[0]]
         order.sort(key=lambda n: _order_key(col.raw(rows[n], i)), reverse=state.sort[1])

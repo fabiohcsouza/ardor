@@ -155,3 +155,23 @@ def test_a_view_checks_the_fields_it_names():
     with pytest.raises(ValueError, match="width"):
         ViewSpec("table", widths={"a": 0})
     assert ViewSpec("table", widths=(("a", 40),)).width_of == {"a": 40}
+
+
+def test_an_empty_relation_cell_does_not_read_the_other_table():
+    reads = []
+
+    class Person:
+        id = 1
+
+        @property
+        def name(self) -> str:
+            reads.append(1)
+            return "Ana"
+
+    for many in (False, True):
+        field = DataField("who", type="relation", to=[Person()], many=many)
+        reads.clear()  # the field itself checks the labels once
+        assert not field.grid_value(None)
+        assert not field.grid_value(())
+        assert field.show(()) == ""
+        assert reads == []

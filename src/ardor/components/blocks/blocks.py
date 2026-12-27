@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from functools import wraps
+from inspect import iscoroutinefunction
 from secrets import token_hex
 from typing import Any
 
@@ -24,6 +25,7 @@ from ..markdown import highlight, render_markdown
 from ..overlay import MenuItem, _clean_query
 from ..pdf_view import _ICONS as PDF_ICONS
 from .actions import AppEntries
+from .copies import copying
 from .inline import REF, TONES
 from .markdown import blocks_to_markdown, markdown_to_blocks
 from .media import (
@@ -58,7 +60,7 @@ from .model import (
     block_outline,
     clean_blocks,
 )
-from .wire import BlockChange, Removed, changes_cleaner, page_cleaner, source_cleaner
+from .wire import BlockChange, Removed, block_changes, page_cleaner, source_cleaner
 
 type Handler = Callable[..., Any]
 
@@ -140,6 +142,17 @@ def _clean_new_page(data: object) -> str:
     if not query.strip():
         raise ValueError("a new page needs a title")
     return query
+
+
+def _copier(
+    handler: Handler | None, readonly: bool, on_change: Handler | None, on_blocks: Handler | None
+) -> tuple[Handler | None, dict[str, bool]]:
+    """`on_copy_view` when the editor can use it (a document that takes changes), and the prop that tells the page."""
+    if iscoroutinefunction(handler):
+        raise TypeError("BlockEditor: on_copy_view is a plain function, not async")
+    if handler is None or readonly or not (on_change or on_blocks):
+        return None, {}
+    return handler, {"copies_views": True}
 
 
 def _created(handler: Handler, key: Any) -> Handler:
@@ -292,7 +305,8 @@ class BlockEditor(Node):
 
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
-    index), like `Tree(actions=...)`.
+    index), like `Tree(actions=...)`. `actions=` also takes a function `(block) -> [MenuItem, ...]`, called for each
+    block at render, for entries that depend on the block; `on_action` only gets an enabled entry of that block.
 
     `group_actions=[MenuItem("Merge", key="merge"), ...]` adds entries to the same menu when several blocks are
     selected; `on_group_action(state, block_ids, key)` gets a tuple with every selected id (what is inside a selected
@@ -310,7 +324,14 @@ class BlockEditor(Node):
     A `view` block (`Block("c1", "view")`) holds a component of the app between the text blocks: the child after
     `blocks` (or in the `with` block) whose `key=` is the id of the block, as in `BlockEditor(s.doc, *(chart(b) for b
     in s.doc if b.type == "view"), on_change=...)` where `chart(b)` passes `key=b.id`. Events inside it are its own. The
-    page moves and removes a view block; only Python makes one, and it is never copied or written to Markdown.
+    page moves and removes a view block; only Python makes one, and it is never written to Markdown.
+
+    A view block is copied only with `on_copy_view(state, block_id, new_id)`: Duplicate, copy, cut and paste then take
+    it along. The page makes the block `new_id` and the handler, once for each, in document order and before
+    `on_change` and `on_blocks`, copies the data behind `block_id`; the next render draws the child with `key=new_id`.
+    If it raises, the change is not applied. It is a plain function, not `async`; before an `async`
+    `on_change`, what it wrote is saved first. Undoing and redoing a copy does not
+    call it again. A view from another document is left out of a paste, and a synced copy shows no views.
     """
 
     kind = "block_editor"
@@ -336,7 +357,7 @@ class BlockEditor(Node):
         sources: Mapping[str, Iterable[Block]] | None = None,
         on_source: Handler | None = None,
         gutter: float | str | None = None,
-        actions: Iterable[MenuItem] | None = None,
+        actions: Iterable[MenuItem] | Callable[[Block], Iterable[MenuItem]] | None = None,
         on_action: Handler | None = None,
         slash: Iterable[MenuItem] | None = None,
         on_slash: Handler | None = None,
@@ -344,6 +365,7 @@ class BlockEditor(Node):
         on_group_action: Handler | None = None,
         text_actions: Iterable[MenuItem] | None = None,
         on_text_action: Handler | None = None,
+        on_copy_view: Handler | None = None,
         **props: Any,
     ) -> None:
         entries = AppEntries(
@@ -360,6 +382,8 @@ class BlockEditor(Node):
         items = clean_blocks(current)
         held = _sources(sources, items)
         links = block_links(items)
+        on_change = on_change or setter
+        copier, copy_props = _copier(on_copy_view, readonly, on_change, on_blocks)
         super().__init__(
             *views,
             blocks=[block_json(b) for b in items],
@@ -389,7 +413,8 @@ class BlockEditor(Node):
             grip_icon=icon_svg("grip-vertical"),
             plus_icon=icon_svg("plus"),
             chevron_icon=icon_svg("chevron-right"),
-            **entries.props(),
+            **entries.props(items),
+            **copy_props,
             **props,
         )
         self._check_views()
@@ -403,7 +428,9 @@ class BlockEditor(Node):
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:
             entries.listen(self, items)
-            self._on_edits(items, held, on_change or setter, on_blocks, on_source)
+            self._on_edits(items, held, on_change, on_blocks, copier)
+            source = source_cleaner(held)
+            self.on("source", on_source, clean=lambda data: source(self._take(data)))
 
     def _on_edits(
         self,
@@ -411,15 +438,24 @@ class BlockEditor(Node):
         held: dict[str, tuple[Block, ...]],
         on_change: Handler | None,
         on_blocks: Handler | None,
-        on_source: Handler | None,
+        on_copy_view: Handler | None,
     ) -> None:
-        """The events that change a document: this one or a source."""
-        clean = page_cleaner(items, held.keys(), self._removed)
-        self.on("change", on_change, clean=self._page_holds(clean))
-        changes = changes_cleaner(items, held.keys(), self._removed)
-        self.on("blocks", on_blocks, clean=lambda data: changes(self._take(data) if on_change is None else _bare(data)))
-        source = source_cleaner(held)
-        self.on("source", on_source, clean=lambda data: source(self._take(data)))
+        """The events that change this document."""
+        clean = page_cleaner(items, held.keys(), self._removed, on_copy_view is not None)
+        only = on_change is None
+        edits = {
+            "change": (on_change, self._page_holds(clean), lambda doc: doc),
+            "blocks": (
+                on_blocks,
+                lambda data: clean(self._take(data) if only else _bare(data)),
+                lambda doc: block_changes(items, doc),
+            ),
+        }
+        for name, (handler, read, shape) in edits.items():
+            if handler and on_copy_view:
+                self.on(name, handler, clean=copying(on_copy_view, read, items, self._removed, shape))
+            else:
+                self.on(name, handler, clean=lambda data, read=read, shape=shape: shape(read(data)))
 
     def follow(self, old: Node) -> None:
         if isinstance(old, BlockEditor):

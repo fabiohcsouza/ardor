@@ -113,14 +113,20 @@ function blocksMarkdown(list) {
 function blocksClipCopy(el, ev, cut) {
   if (!el._sel.size || ev.target !== el) return;
   const all = blocksSelList(el);
-  const list = all.filter((b) => b.type !== "view");
+  const list = blocksViewCopyable(el, all);
   if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
-  const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
+  const roots = new Set(blocksViewCopyable(el, blocksSelRoots(el)));
   el._undo.clip = list.flatMap((b) => [b.src, b.image]);
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
+  const views = list.filter((b) => b.type === "view");
+  for (const b of views) el._undo.views.add(b.id);
+  const doc = views.length ? el._undo.doc : undefined;
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
-  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, blocks }));
+  ev.clipboardData.setData(
+    BLOCKS_CLIP_MIME,
+    JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, doc, blocks }),
+  );
   blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
@@ -134,7 +140,8 @@ function blocksClipAddress(el, b, value) {
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
 
-/** `{ blocks, short }` of a pasted JSON (`short`: a text was cut), or `null` if it is not ours or not valid (no new ids yet). */
+/** `{ blocks, short, lost }` of a pasted JSON (`short`: a text was cut; `lost`: a view was left out), or `null` if it is
+ *  not ours or not valid (no new ids yet). */
 function blocksClipRead(el, raw) {
   if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
   let data;
@@ -158,7 +165,7 @@ function blocksClipRead(el, raw) {
       b.id.length <= 64 &&
       !seen.has(b.id) &&
       BLOCK_LABELS[b.type] &&
-      b.type !== "view" && // only the app makes one
+      (b.type !== "view" || data.app === p.clip) && // only the app makes one; its editors copy it
       (b.text || "").length <= p.max_text;
     if (!ok) return null;
     seen.add(b.id);
@@ -170,13 +177,14 @@ function blocksClipRead(el, raw) {
     short ||= text.length > p.max_text;
     return blocksCut(text, p.max_text);
   };
-  const blocks = blocksFrom(list).map((b) => ({
+  const here = list.filter((b) => b.type !== "view" || blocksViewKnown(el, data.doc, b.id));
+  const blocks = blocksFrom(here).map((b) => ({
     ...b,
     text: BLOCKS_RAW.includes(b.type) ? b.text : fit(b),
     src: blocksClipAddress(el, b, b.src),
     image: blocksClipAddress(el, b, b.image),
   }));
-  return { blocks, short };
+  return { blocks, short, lost: here.length < list.length };
 }
 
 /** The blocks of `made` Python takes: a synced one needs its source in the document, in `sources` or among them. */
@@ -212,7 +220,8 @@ function blocksClipPut(el, blocks, at) {
 }
 
 /** Pasted `blocks` after block `at`; they come out selected. */
-function blocksClipInsert(el, { blocks, short }, at) {
+function blocksClipInsert(el, { blocks, short, lost }, at) {
+  if (!blocks.length) return blocksSay(el, UI.t("blocks.view_no_copy")); // all there was is a view from elsewhere
   if (blocksFull(el, blocks.length)) return;
   const copies = () => el._blocks.filter((b) => b.type === "synced").length;
   const due = copies() + blocks.filter((b) => b.type === "synced").length;
@@ -226,6 +235,7 @@ function blocksClipInsert(el, { blocks, short }, at) {
   }
   if (short) blocksSay(el, UI.t("blocks.paste_short"));
   if (copies() < due) blocksSay(el, UI.t("blocks.source_removed")); // after what the selection says
+  if (lost) blocksSay(el, UI.t("blocks.view_no_copy"));
 }
 
 /** Paste in a text block: our blocks go after it (after the copy, in a synced one); anything else is left to the text

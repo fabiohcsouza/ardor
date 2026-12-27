@@ -98,14 +98,23 @@ def search_documents(
     ranked = []
     for order, (page, blocks) in enumerate(documents.items()):
         title = names.get(page) or _title(blocks, page)
-        texts = [t for b in ordered(blocks) if (t := block_text(b)) != title]  # the title is not a snippet
-        hits = sum(len(pattern.findall(t)) for t in texts)
-        in_title = bool(pattern.search(title))
-        if not hits and not in_title:
-            continue
-        snippets = [s for t in texts for s in search_snippets(t, query, limit=3)][:3]
-        ranked.append((not in_title, -hits, order, (page, title, tuple(snippets))))
+        if match := _page_match(blocks, title, pattern, query):
+            in_title, hits, snippets = match
+            ranked.append((not in_title, -hits, order, (page, title, snippets)))
     return tuple(item for *_, item in sorted(ranked)[:MAX_RESULTS])
+
+
+def _page_match(
+    blocks: tuple[Block, ...], title: str, pattern: re.Pattern[str], query: str
+) -> tuple[bool, int, tuple[str, ...]] | None:
+    """Whether the title matches, the matches in the text and up to 3 snippets; `None` if the page does not match."""
+    texts = [t for b in ordered(blocks) if (t := block_text(b)) != title]  # the title is not a snippet
+    hits = sum(len(pattern.findall(t)) for t in texts)
+    in_title = bool(pattern.search(title))
+    if not hits and not in_title:
+        return None
+    snippets = [s for t in texts for s in search_snippets(t, query, limit=3)][:3]
+    return in_title, hits, tuple(snippets)
 
 
 def text_stats(content: str | Iterable[Block]) -> tuple[int, int, int]:

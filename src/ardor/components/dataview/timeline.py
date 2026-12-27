@@ -87,10 +87,8 @@ def _unscheduled(ctx: Ctx, rest: list[Record]) -> list[Node]:
     return [head, ItemGroup(*[row_item(ctx, r) for r in rest], key="dv-unsched-list")]
 
 
-def timeline_view(ctx: Ctx) -> Node:
-    spec = ctx.spec
-    start = ctx.fields[spec.start]
-    end = ctx.fields[spec.end] if spec.end else None
+def _tasks(ctx: Ctx) -> tuple[list[GanttTask], list[Record]]:
+    """The bars of the chart and the rows that get none."""
     tasks: list[GanttTask] = []
     rest: list[Record] = []
     for label, recs in _groups(ctx):
@@ -100,6 +98,25 @@ def timeline_view(ctx: Ctx) -> Node:
                 rest.append(rec)
             else:
                 tasks.append(task)
+    return tasks, rest
+
+
+def _map_events(ctx: Ctx, chart: Gantt, movable: Any, start: DataField, end: DataField | None) -> None:
+    """Turn what the chart reports about a task into what the view reports about its row."""
+    ids = ctx.ids()
+    if movable:
+        drag = _clean_of(chart, "change")
+        chart.on("change", movable, clean=lambda d: timeline_change(drag(d), ids, start, end))
+    if ctx.on_open:
+        opened = _clean_of(chart, "open")
+        chart.on("open", ctx.on_open, clean=lambda d: ids[opened(d)])
+
+
+def timeline_view(ctx: Ctx) -> Node:
+    spec = ctx.spec
+    start = ctx.fields[spec.start]
+    end = ctx.fields[spec.end] if spec.end else None
+    tasks, rest = _tasks(ctx)
     editable = start.editable and (end is None or end.editable)
     movable = ctx.on_change if editable else None
     chart = Gantt(
@@ -111,13 +128,7 @@ def timeline_view(ctx: Ctx) -> Node:
         label=ctx.label,
         key="dv-timeline",
     )
-    ids = ctx.ids()
-    if movable:
-        drag = _clean_of(chart, "change")
-        chart.on("change", movable, clean=lambda d: timeline_change(drag(d), ids, start, end))
-    if ctx.on_open:
-        opened = _clean_of(chart, "open")
-        chart.on("open", ctx.on_open, clean=lambda d: ids[opened(d)])
+    _map_events(ctx, chart, movable, start, end)
     parts: list[Node] = [_scale_control(ctx, spec.scale or DEFAULT_SCALE)] if ctx.on_views else []
     parts += [chart, *_unscheduled(ctx, rest)]
     if ctx.on_add:

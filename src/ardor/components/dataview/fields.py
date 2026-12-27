@@ -158,6 +158,13 @@ class DataField:
             return tuple((k, self._label_of(r, k)) for k, r in self._index.items())
         return tuple((o, o) for o in self.options)
 
+    def _labels_of(self, value: Any) -> tuple[str, ...]:
+        """The labels of the rows a relation value points at; a key with no row shows as itself."""
+        if not (keys := keys_of(value)):
+            return ()  # an empty cell does not read the labels of the other table
+        labels = dict(self.choices())
+        return tuple(labels.get(k, str(k)) for k in keys)
+
     def show(self, value: Any) -> str:
         """The text of a value: what cards, rows and search use."""
         if value is None:
@@ -170,16 +177,18 @@ class DataField:
             case "multiselect":
                 return ", ".join(map(str, value))
             case "relation":
-                labels = dict(self.choices())
-                return ", ".join(labels.get(k, str(k)) for k in keys_of(value))
+                return ", ".join(self._labels_of(value))
             case _ if isinstance(value, date):
                 return format_date(value)  # a date a rollup or a formula computed, in the locale's order
             case _ if not is_number(value):
                 return str(value)
-            case _ if (fmt := "money" if self.type == "money" else self.format) is not None:
-                return FORMATS[fmt](value)
             case _:
-                return _number_text(value)
+                return self._show_number(value)
+
+    def _show_number(self, value: int | float) -> str:
+        """A number in the field's format (`money` fields always in money)."""
+        fmt = "money" if self.type == "money" else self.format
+        return FORMATS[fmt](value) if fmt is not None else _number_text(value)
 
     # ------------------------------------------------------------ what the page sends
 
@@ -272,7 +281,7 @@ class DataField:
         if self.computed:
             return self.show(value)
         if self.type == "relation":
-            labels = tuple(dict(self.choices()).get(k, str(k)) for k in keys_of(value))
+            labels = self._labels_of(value)
             return labels if self.many else (labels[0] if labels else None)
         return value.date() if isinstance(value, datetime) else value
 
@@ -315,9 +324,18 @@ def check_fields(fields: Sequence[DataField]) -> dict[str, DataField]:
     if not fields or len(by_name) != len(fields):
         raise ValueError("DataView needs fields with unique names")
     for f in fields:
-        if f.type == "rollup" and f.relation and (by_name.get(f.relation) or f).type != "relation":
-            raise ValueError(f"rollup {f.name!r}: {f.relation!r} is not a relation field")
-        money = f.fn in ("sum", "avg", "min", "max") and (by_name.get(f.field) or f).type == "money"
-        if f.type == "rollup" and f.format is None and money:
+        _check_rollup_relation(f, by_name)
+        if _adds_money(f, by_name):
             by_name[f.name] = dataclasses.replace(f, format="money")
     return by_name
+
+
+def _check_rollup_relation(field: DataField, by_name: dict[str, DataField]) -> None:
+    if field.type == "rollup" and field.relation and (by_name.get(field.relation) or field).type != "relation":
+        raise ValueError(f"rollup {field.name!r}: {field.relation!r} is not a relation field")
+
+
+def _adds_money(field: DataField, by_name: dict[str, DataField]) -> bool:
+    """A rollup with no `format` whose result is an amount of a money field."""
+    money = field.fn in ("sum", "avg", "min", "max") and (by_name.get(field.field) or field).type == "money"
+    return field.type == "rollup" and field.format is None and money

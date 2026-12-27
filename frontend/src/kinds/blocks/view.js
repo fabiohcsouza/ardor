@@ -40,6 +40,32 @@ function blocksViewPlace(el) {
   if (el._park) for (const child of [...el._park.children]) el._slot.append(child); // a synced copy has no park
 }
 
+// ---------------------------------------------------------------- copies (only with `on_copy_view`: `copies_views`)
+
+/** The blocks of `list` this editor may copy: a view only when the app copies what is behind it. */
+const blocksViewCopyable = (el, list) => (el._node.p.copies_views ? list : list.filter((b) => b.type !== "view"));
+
+/** May the view `id`, from a clipboard written by the document `doc`, be pasted? Only one of this document: it is in
+ *  it, or it was copied or cut from it (Python then has it among the removed ones). */
+function blocksViewKnown(el, doc, id) {
+  if (!el._node.p.copies_views || doc !== el._undo.doc) return false;
+  return el._undo.views.has(id) || el._blocks.some((b) => b.id === id && b.type === "view");
+}
+
+/** Adds to a change the source of each new view in it (`copies`: new id -> source id). */
+function blocksViewSources(el, data) {
+  const fresh = data.blocks.filter((p) => el._undo.copies.has(p.id) && !el._base.by.has(p.id));
+  if (fresh.length) data.copies = Object.fromEntries(fresh.map((p) => [p.id, el._undo.copies.get(p.id)]));
+  return data;
+}
+
+/** The app showed another document: what was cut from the old one is gone for Python too. */
+function blocksViewForget(el, incoming) {
+  el._undo.views.clear();
+  const here = new Set(el._blocks.map((b) => b.id));
+  if (!incoming.some((b) => here.has(b.id))) el._undo.doc = Math.random().toString(36).slice(2);
+}
+
 /** Is `target` inside a component a view block of this editor holds? Then the event is not the editor's. */
 function blocksInView(el, target) {
   const holder = target?.parentElement?.closest(".ui-block-view");
@@ -47,4 +73,14 @@ function blocksInView(el, target) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksView = { blocksViewBuild, blocksViewSlot, blocksViewPark, blocksViewPlace, blocksInView };
+UI.blocksView = {
+  blocksViewBuild,
+  blocksViewSlot,
+  blocksViewPark,
+  blocksViewPlace,
+  blocksViewCopyable,
+  blocksViewKnown,
+  blocksViewSources,
+  blocksViewForget,
+  blocksInView,
+};

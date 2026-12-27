@@ -44,6 +44,16 @@ class GraphNode:
             raise ValueError(f"size outside {MIN_SIZE}..{MAX_SIZE}")
 
 
+def _edge_ends(edge: Any, index: dict[str, int]) -> tuple[str, str]:
+    """The two ids of an edge, both of nodes of the graph."""
+    if not isinstance(edge, (tuple, list)) or len(edge) != 2 or not all(isinstance(e, str) for e in edge):
+        raise ValueError("each edge is an (id, id) pair")
+    a, b = edge
+    if a not in index or b not in index:
+        raise ValueError(f"edge {(a, b)!r} links an id that does not exist")
+    return a, b
+
+
 def _check_graph(nodes: tuple[GraphNode, ...], edges: tuple[Any, ...]) -> tuple[dict[str, int], list[list[int]]]:
     if len(nodes) > MAX_NODES or len(edges) > MAX_EDGES:
         raise ValueError(f"the graph takes at most {MAX_NODES} nodes and {MAX_EDGES} edges")
@@ -52,11 +62,7 @@ def _check_graph(nodes: tuple[GraphNode, ...], edges: tuple[Any, ...]) -> tuple[
         raise ValueError("duplicate node ids")
     links, seen = [], set()
     for edge in edges:
-        if not isinstance(edge, (tuple, list)) or len(edge) != 2 or not all(isinstance(e, str) for e in edge):
-            raise ValueError("each edge is an (id, id) pair")
-        a, b = edge
-        if a not in index or b not in index:
-            raise ValueError(f"edge {(a, b)!r} links an id that does not exist")
+        a, b = _edge_ends(edge, index)
         if a == b or (key := frozenset(edge)) in seen:
             continue  # a self-edge is dropped; the same pair in either order is one edge
         seen.add(key)

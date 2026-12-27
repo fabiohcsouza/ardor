@@ -3,6 +3,7 @@
 // one block within a pause is one step; opening a toggle is none. A document from the app takes out the steps
 // on what it changed (`blocksUndoOver`).
 // `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
+// `doc`, `views` and `copies` are for the view blocks (view.js).
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
 const BLOCKS_UNDO_PAUSE = 800; // ms between two edits of a block that still make one step
@@ -13,6 +14,9 @@ const blocksUndoNew = (el) => ({
   next: [],
   busy: false,
   clip: [],
+  doc: Math.random().toString(36).slice(2), // names the document in the clipboard
+  views: new Set(), // ids of the views copied or cut from it
+  copies: new Map(), // new view id -> the one it copies, until Python has it
 });
 const blocksUndoCopy = (b) => blocksFrom([b])[0];
 

@@ -2,7 +2,7 @@
 
 - Status: Android accepted (0.0.51), iOS draft
 - Date: 2026-12-23
-- Issue: [#24](https://github.com/oornnery/ardor/issues/24)
+- Issue: [#24](https://github.com/fabiohcsouza/ardor/issues/24)
 
 ## Context
 

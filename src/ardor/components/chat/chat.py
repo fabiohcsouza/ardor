@@ -188,6 +188,21 @@ def _action_flags(
     }
 
 
+def _version_steps(version: tuple[int, int] | None, on_version: Handler | None) -> Any:
+    steps = _version(version)
+    if on_version and not steps:
+        raise ValueError("ChatMessage: on_version needs version=(current, total)")
+    return steps
+
+
+def _avatar_props(avatar: str | bool | None, name: str | None) -> dict[str, Any]:
+    """An image (`src` text) or, with `True`, the initials of `name`."""
+    return {
+        "avatar": avatar if isinstance(avatar, str) else None,
+        "initials": _initials(name or "") if avatar is True else None,
+    }
+
+
 class ChatMessage(Node):
     """A message. `text` is Markdown (code with a copy button); `markdown=False` shows it as plain text
     (escaped, line breaks kept). The user sits on the right, in a bubble;
@@ -243,18 +258,15 @@ class ChatMessage(Node):
             streaming=streaming,
             actions_visible=actions_visible,
         )
-        steps = _version(version)
+        steps = _version_steps(version, on_version)
         key = props.get("key")
-        if on_version and not steps:
-            raise ValueError("ChatMessage: on_version needs version=(current, total)")
         super().__init__(
             *actions,
             text=text,
             html=render_markdown(text) if markdown else _plain(text),
             role=role,
             name=name,
-            avatar=avatar if isinstance(avatar, str) else None,
-            initials=_initials(name or "") if avatar is True else None,
+            **_avatar_props(avatar, name),
             time=time,
             pending=pending or None,
             streaming=streaming or None,
@@ -282,6 +294,41 @@ class ChatMessage(Node):
         self.on("edit", on_edit, clean=_clean_message)
         self.on("feedback", on_feedback, clean=lambda data: _clean_choice(data, _FEEDBACK))
         self.on("version", on_version, clean=lambda data: _clean_version(data, total))
+
+
+def _offered_commands(commands: Iterable[Any], on_command: Handler | None) -> Any:
+    offered = _commands(commands)
+    if on_command and not offered:
+        raise ValueError("ChatInput: on_command needs commands")
+    return offered
+
+
+def _with_tools(
+    controls: tuple[Any, ...], tools: Iterable[ChatToolOption], on_tools: Handler | None
+) -> tuple[Any, ...]:
+    """`controls` with the Tools menu first, when there are tools."""
+    offered = tuple(tools)
+    if bool(offered) != bool(on_tools):
+        raise ValueError("ChatInput: tools and on_tools go together")
+    return (tools_menu(offered, on_tools), *controls) if on_tools else controls
+
+
+def _input_flags(
+    on_command: Handler | None,
+    on_mention_query: Handler | None,
+    on_attach: Handler | None,
+    *,
+    loading: bool,
+    queue: bool,
+) -> dict[str, Any]:
+    """What the page turns on in a `ChatInput`."""
+    return {
+        "run_command": bool(on_command) or None,
+        "search_mentions": bool(on_mention_query) or None,
+        "loading": loading or None,
+        "queue": queue or None,
+        "attachable": bool(on_attach) or None,
+    }
 
 
 class ChatInput(Node):
@@ -341,27 +388,17 @@ class ChatInput(Node):
     ) -> None:
         current, setter = bind(target, kind="ChatInput")
         chips = _chips(tuple(attachments))
-        offered = _commands(commands)
-        if on_command and not offered:
-            raise ValueError("ChatInput: on_command needs commands")
-        offered_tools = tuple(tools)
-        if bool(offered_tools) != bool(on_tools):
-            raise ValueError("ChatInput: tools and on_tools go together")
-        if on_tools:
-            controls = (tools_menu(offered_tools, on_tools), *controls)
+        offered = _offered_commands(commands, on_command)
+        controls = _with_tools(controls, tools, on_tools)
         super().__init__(
             *controls,
             value=str(current),
             commands=offered or None,
             mentions=_mentions(mentions) or None,
-            run_command=bool(on_command) or None,
-            search_mentions=bool(on_mention_query) or None,
+            **_input_flags(on_command, on_mention_query, on_attach, loading=loading, queue=queue),
             placeholder=placeholder,
             disabled=disabled,
-            loading=loading or None,
-            queue=queue or None,
             attachments=chips or None,
-            attachable=bool(on_attach) or None,
             **read_props("ChatInput", read and bool(on_attach), max_read),
             **props,
         )

@@ -4,6 +4,20 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Did: 64 functions of complexity 13 to 20 are at 10 or less (issue 59). Left: those in `blocks/` and `workspace/`, the
+  ones at 11 and 12, and the `chat_agent` demo, whose page shows its code.
+- Bug: Markdown lists nested 250 deep ended the view, and a chat shows text from outside → a parser that calls itself
+  needs a limit on depth → `test_lists_nested_without_end_still_render`.
+- Bug: what a handler wrote before an `async` one in the same event was lost: the `async` steps start from the saved
+  state → it is saved first → `tests/blocks/test_copy_view.py`.
+- Bug: a handler that ran before another could move the list item that one belongs to, and the change went to its
+  neighbour → what is in the same place counts only if no list on the path changed size and no neighbour moved there, and
+  a commit looks for the item again too. Items made anew and reordered in one go are known by place: a state has no id →
+  `tests/blocks/test_copy_view.py`, `tests/test_async_substate.py`.
+- Bug: two list items shared the sub-state a class declares as a default, and it is found by identity → each instance
+  copies its defaults, as it did for `Field` → `test_list_items_do_not_share_the_default_of_a_sub_state`.
+- Did: `on_copy_view` and `actions=` per block in `BlockEditor`, a component in `Workspace(empty=)` (issue 66). Why: the
+  page makes the new view block and names its source in the same change, so the app copies the data in one render.
 - Bug: the list of a `DataView` read the values of a row as Markdown (issue 93) → data that goes into a title or a
   description passes through `markdown_escape` → `tests/dataview/test_columns.py`.
 - Did: `markdown_escape`, instead of a `markdown=False` on each component (issue 93). Why: one function serves

@@ -1,7 +1,7 @@
 name: publish
 
 # A version tag (v0.0.52) builds and publishes pyardor. Trusted Publishing (OIDC): no stored token.
-# PyPI publisher: owner oornnery, repository ardor, workflow publish.yml, environment pypi.
+# PyPI publisher: owner fabiohcsouza, repository ardor, workflow publish.yml, environment pypi.
 on:
   push:
     tags: ["v*"]

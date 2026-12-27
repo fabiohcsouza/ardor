@@ -37,16 +37,23 @@ def _cell(field: DataField, value: Any, safe: bool) -> str:
         return ""
     if field.type in ("multiselect", "relation"):
         labels = dict(field.choices()) if field.type == "relation" else {}
-        text = MULTI_SEP.join(str(labels.get(k, k)) for k in keys_of(value))
-        return GUARD + text if safe and _risky(text) else text
+        return _guarded(MULTI_SEP.join(str(labels.get(k, k)) for k in keys_of(value)), safe)
     if isinstance(value, bool):
         return "true" if value else "false"
     if is_number(value):
-        return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+        return _number_text(value)
     if isinstance(value, (date, datetime)):
         return (value.date() if isinstance(value, datetime) else value).isoformat()
-    text = str(value)
+    return _guarded(str(value), safe)
+
+
+def _guarded(text: str, safe: bool) -> str:
+    """With the `'` in front when `safe` and the text would run as a formula."""
     return GUARD + text if safe and _risky(text) else text
+
+
+def _number_text(value: int | float) -> str:
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
 
 
 def export_fields(fields: Sequence[DataField], view: ViewSpec | None) -> list[DataField]:
@@ -164,6 +171,18 @@ def _columns(header: list[str], fields: Sequence[DataField]) -> dict[int, DataFi
     return found
 
 
+def _parse_row(cells: list[str], cols: dict[int, DataField], line: int) -> tuple[dict[str, Any], list[Problem]]:
+    """The values of one line and what is wrong with it."""
+    row: dict[str, Any] = {}
+    bad: list[Problem] = []
+    for i, f in cols.items():
+        try:
+            row[f.name] = _parse(f, cells[i] if i < len(cells) else "")
+        except ValueError as exc:
+            bad.append((line, f.name, str(exc)))
+    return row, bad
+
+
 def csv_to_records(text: str, fields: Sequence[DataField]) -> tuple[list[dict[str, Any]], list[Problem]]:
     """`(rows, problems)` from CSV text. The header names the fields (by name or title); other columns, and the
     rollups and formulas, are skipped. A row with a cell that does not fit its field is left out and one
@@ -184,17 +203,14 @@ def csv_to_records(text: str, fields: Sequence[DataField]) -> tuple[list[dict[st
         except csv.Error as exc:
             problems.append((reader.line_num, "", str(exc)))
             break
-        if cells is None or len(rows) >= MAX_CSV_ROWS:
-            problems += [(reader.line_num, "", f"more than {MAX_CSV_ROWS} rows")] if cells is not None else []
+        if cells is None:
+            break
+        if len(rows) >= MAX_CSV_ROWS:
+            problems.append((reader.line_num, "", f"more than {MAX_CSV_ROWS} rows"))
             break
         if not any(c.strip() for c in cells):
             continue
-        row, bad = {}, []
-        for i, f in cols.items():
-            try:
-                row[f.name] = _parse(f, cells[i] if i < len(cells) else "")
-            except ValueError as exc:
-                bad.append((reader.line_num, f.name, str(exc)))
+        row, bad = _parse_row(cells, cols, reader.line_num)
         problems += bad
         if not bad:
             rows.append(row)

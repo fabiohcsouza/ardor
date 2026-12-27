@@ -27,20 +27,39 @@ def _day(value: Any) -> Any:
 def rollup(fn: str, values: Iterable[Any]) -> Any:
     """`values` summed up with `fn`; `None` when there is nothing to sum, `ERR` for text where numbers are needed.
     `min`, `max` and their date names `earliest` and `latest` also take dates and give a date."""
-    items = [_day(v) for v in values if v not in (None, "")]
+    items = _present(values)
     if fn == "list":
         return ", ".join(map(str, items))
     if fn == "count":
         return len(items)
     if not items:
         return None
-    if failed := next((v for v in items if isinstance(v, Err)), None):
+    if failed := _first_error(items):
         return failed  # the cause (`#ERR`, `#CYCLE`) goes on to the cell that rolls it up
+    return _reduce(fn, items)
+
+
+def _reduce(fn: str, items: list[Any]) -> Any:
+    """The rollups that compare or add the values."""
     days = all(isinstance(v, date) for v in items)
     if fn in DATE_ROLLUPS:
         return (min if fn == "earliest" else max)(items) if days else ERR
     if days and fn in ("min", "max"):
         return (min if fn == "min" else max)(items)
+    return _number_rollup(fn, items)
+
+
+def _present(values: Iterable[Any]) -> list[Any]:
+    """The values that are filled in, a date and time as its day."""
+    return [_day(v) for v in values if v not in (None, "")]
+
+
+def _first_error(items: list[Any]) -> Err | None:
+    return next((v for v in items if isinstance(v, Err)), None)
+
+
+def _number_rollup(fn: str, items: list[Any]) -> Any:
+    """`sum`, `avg`, `min` or `max`; `ERR` when not all are numbers."""
     if not all(is_number(v) for v in items):
         return ERR
     if fn == "avg":
@@ -159,6 +178,34 @@ class Record(NamedTuple):
     values: dict[str, Any]
 
 
+def _rollup_sources(
+    fields: Sequence[DataField], by_name: dict[str, DataField]
+) -> tuple[dict[str, dict[Any, list[Any]]], dict[str, Any]]:
+    """What the rollups read, built once for all rows: the reverse indexes and the computed values of related rows."""
+    reverse = {f.name: _reverse_index(f) for f in fields if f.type == "rollup" and f.reverse}
+    related = {f.name: _related(f, by_name) for f in fields if f.type == "rollup"}
+    return reverse, related
+
+
+def _fill_formulas(
+    values: dict[str, Any],
+    formulas: dict[str, DataField],
+    order: list[str],
+    kinds: dict[str, Any],
+    today: date | None,
+) -> None:
+    """Write the formulas into `values`, in `order`; the ones left out of it are `CYCLE`."""
+    for name in formulas:
+        values[name] = CYCLE
+    for name in order:
+        values[name] = _formula_value(formulas[name], values, kinds, today)
+
+
+def _check_unique_keys(records: list[Record], key: str) -> None:
+    if len({r.key for r in records}) != len(records):
+        raise ValueError(f"the `{key}` of the rows must be unique")
+
+
 def records(
     rows: Iterable[Any], fields: Sequence[DataField], key: str = "id", *, today: date | None = None
 ) -> list[Record]:
@@ -166,8 +213,7 @@ def records(
     the day the formula function `today()` gives (default: the real day)."""
     by_name = check_fields(fields)
     kinds = {f.name: f.type for f in fields}
-    reverse = {f.name: _reverse_index(f) for f in fields if f.type == "rollup" and f.reverse}
-    related = {f.name: _related(f, by_name) for f in fields if f.type == "rollup"}
+    reverse, related = _rollup_sources(fields, by_name)
     formulas = {f.name: f for f in fields if f.type == "formula"}
     order = _formula_order(formulas)
     out: list[Record] = []
@@ -177,13 +223,9 @@ def records(
         for f in fields:
             if f.type == "rollup":
                 values[f.name] = _rollup_value(f, by_name, owner, values, reverse.get(f.name), related[f.name])
-        for name in formulas:
-            values[name] = CYCLE
-        for name in order:
-            values[name] = _formula_value(formulas[name], values, kinds, today)
+        _fill_formulas(values, formulas, order, kinds, today)
         out.append(Record(owner, values))
-    if len({r.key for r in out}) != len(out):
-        raise ValueError(f"the `{key}` of the rows must be unique")
+    _check_unique_keys(out, key)
     return out
 
 

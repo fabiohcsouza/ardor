@@ -286,12 +286,7 @@ class Session(Calls, Async, Render, Tasks):
             return  # the page only reports what the browser knows; the file path comes from the transport, via `drop()`
         self.origin = window
         if node_id == "app":
-            if name == "nav" and data in (BACK, FORWARD):  # mouse back and forward buttons
-                self.go(data)
-                return
-            callback = self.keys.get(data) if name == "key" else None
-            if callback is not None:
-                self._apply(Callback(callback), UNSET)
+            self._app_event(name, data)
             return
         callback = screen.handlers.get(node_id, {}).get(name)
         if callback is None:
@@ -303,6 +298,15 @@ class Session(Calls, Async, Render, Tasks):
             screen.handlers.pop(node_id, None)  # dialogs answer only once
         if callback.fn is not None:
             self._apply(callback, data, self._echo_after(screen, node_id, data, callback.echo))
+
+    def _app_event(self, name: str, data: Any) -> None:
+        """What the page reports about the window itself: navigation buttons and shortcuts."""
+        if name == "nav" and data in (BACK, FORWARD):  # mouse back and forward buttons
+            self.go(data)
+            return
+        callback = self.keys.get(data) if name == "key" else None
+        if callback is not None:
+            self._apply(Callback(callback), UNSET)
 
     def _echo_after(self, screen: Screen, node_id: int | str, sent: Any, when: Echo) -> Callable[[bool], None] | None:
         """What runs when the handler ends. An `async def` that ends after a newer event of the field stays quiet."""
@@ -347,6 +351,9 @@ class Session(Calls, Async, Render, Tasks):
         finally:
             _current.reset(token)
         if inspect.iscoroutine(result):
+            # its steps start from the saved state: what the handlers before it wrote (`Around`) is saved first
+            if (written := draft.snapshot()) != self.state or effects.patches or effects.actions:
+                self._commit(written, effects)
             self._start_async(result, draft, on_end)  # the body only starts running on the async loop
             return
         self._commit(result.freeze() if isinstance(result, State) else draft.freeze(), effects)

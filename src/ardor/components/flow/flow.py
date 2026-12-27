@@ -213,12 +213,21 @@ def _clean_ref(item: Any, known: dict[str, FlowNode]) -> FlowNode:
     nid, x, y, *rest = item
     x, y = _coord(x, "x"), _coord(y, "y")
     if nid in known:
-        node = dataclasses.replace(known[nid], x=x, y=y)
-        if not rest:
-            return node
-        if not isinstance(rest[0], dict) or rest[0].keys() != {"title"}:  # rename: the only field the page changes
-            raise ValueError("invalid node")
-        return dataclasses.replace(node, title=rest[0]["title"])
+        return _moved(dataclasses.replace(known[nid], x=x, y=y), rest)
+    return _restored(nid, x, y, rest)
+
+
+def _moved(node: FlowNode, rest: list[Any]) -> FlowNode:
+    """A node Python knows, with the new title when the page sent one."""
+    if not rest:
+        return node
+    if not isinstance(rest[0], dict) or rest[0].keys() != {"title"}:  # rename: the only field the page changes
+        raise ValueError("invalid node")
+    return dataclasses.replace(node, title=rest[0]["title"])
+
+
+def _restored(nid: str, x: Any, y: Any, rest: list[Any]) -> FlowNode:
+    """A node the page brought back (undo), built from the data it kept."""
     keys = {"title", "kind", "icon_name", "description", "inputs", "outputs"}
     if not rest or not isinstance(rest[0], dict) or not rest[0].keys() <= keys:
         raise ValueError("unknown node")
@@ -250,7 +259,11 @@ def _clean_change(data: Any, known: dict[str, FlowNode], old: dict[str, FlowEdge
     if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
         raise ValueError("invalid flow change")
     nodes = tuple(_clean_ref(item, known) for item in raw_nodes)
-    by_id = _check_flow(nodes, ())
+    return FlowChange(nodes, _clean_wires(raw_edges, _check_flow(nodes, ()), old))
+
+
+def _clean_wires(raw_edges: list[Any], by_id: dict[str, FlowNode], old: dict[str, FlowEdge]) -> tuple[FlowEdge, ...]:
+    """The wires of a change, each one a valid link between the nodes of it."""
     edges: list[FlowEdge] = []
     for item in raw_edges:
         if not isinstance(item, (list, tuple)) or len(item) != 6:
@@ -263,7 +276,7 @@ def _clean_change(data: Any, known: dict[str, FlowNode], old: dict[str, FlowEdge
         edges.append(edge)
     if len(edges) > MAX_EDGES or len({e.id for e in edges}) != len(edges):
         raise ValueError("duplicate wire ids or too many wires")
-    return FlowChange(nodes, tuple(edges))
+    return tuple(edges)
 
 
 class FlowEditor(Node):

@@ -1,9 +1,12 @@
 """A sub-state `async def` handler writes at each `await`, as in the root class."""
 
 import asyncio
+import threading
 import time
 
-from ardor import App, Column, State, Text
+import pytest
+
+from ardor import App, Button, Column, State, Text
 from ardor.testing import Tester
 
 
@@ -120,5 +123,140 @@ def test_async_item_handler_keeps_another_event_on_the_same_item():
 def test_async_item_handler_stops_with_an_error_when_the_item_is_gone():
     t = run_on_item(lambda t: t.session.submit(t.session.apply_handler, Board.clear).result())
     assert t.state.tasks == ()
+    assert t.toasts
+    t.close()
+
+
+class Clock(State):
+    ticks: int = 0
+
+    async def tick(self) -> None:
+        self.ticks += 1
+        await asyncio.sleep(0)
+        self.ticks += 1
+
+
+class Room(State):
+    clock: Clock = Clock()
+
+
+class House(State):
+    rooms: tuple[Room, ...] = (Room(), Room(clock=Clock(5)))
+
+
+def test_async_handler_of_a_state_inside_a_list_item():
+    def view(s: House):
+        yield Button("Tick", on_click=s.rooms[1].clock.tick, key="tick")
+
+    t = Tester(App(House(), view))
+    t.send("tick", "click")
+    assert [r.clock.ticks for r in t.state.rooms] == [0, 7]
+
+
+def test_list_items_do_not_share_the_default_of_a_sub_state():
+    class Desk(State):
+        room: Room = Room()
+
+    a, b = Desk(), Desk()
+    assert a.room is not b.room
+    assert a.room.clock is not b.room.clock
+    assert a.room == b.room
+
+    t = Tester(App(House(rooms=(Room(), Room())), lambda s: Button("Tick", on_click=s.rooms[1].clock.tick, key="t")))
+    t.send("t", "click")
+    assert [r.clock.ticks for r in t.state.rooms] == [0, 2]
+
+
+def test_async_item_handler_does_not_go_on_in_a_neighbour():
+    def first_out_one_in(s):
+        s.tasks = (s.tasks[0], s.tasks[2], type(s.tasks[0])("new"))
+
+    t = run_on_item(lambda t: t.session.submit(t.session.apply_handler, first_out_one_in).result())
+    assert t.texts() == ["a0 c0 new0"]
+    assert t.toasts
+    t.close()
+
+
+@pytest.mark.parametrize("change", ["move", "rename"])
+def test_async_item_handler_keeps_to_its_item_while_it_runs(change):
+    """The other event comes between two awaits: the handler is running, not parked."""
+    inside, go = threading.Event(), threading.Event()
+
+    class Slow(Task):
+        async def work(self) -> None:
+            await asyncio.sleep(0)
+            inside.set()
+            go.wait(5)
+            self.saved = 1
+
+    def move(s):
+        s.tasks = s.tasks[::-1]
+
+    first = Slow(name="a")
+    t = Tester(App(Board(tasks=(first, Slow(name="b"))), board_view))
+    t.session.submit(t.session.apply_handler, first.work).result()
+    assert inside.wait(5)
+    t.session.submit(t.session.apply_handler, move if change == "move" else t.state.tasks[0].rename).result()
+    go.set()
+    t.settle()
+    assert t.texts() == ["b0 a1" if change == "move" else "a!1 b0"]
+    t.close()
+
+
+def test_async_item_handler_stays_in_its_list_when_another_field_takes_the_item():
+    class Picked(Board):
+        selected: Task | None = None
+
+        def pick(self) -> None:
+            self.selected = self.tasks[1]
+
+    t = Tester(App(Picked(), board_view))
+    t.session.submit(t.session.apply_handler, t.state.tasks[1].save).result()
+    time.sleep(0.05)
+    t.session.submit(t.session.apply_handler, Picked.pick).result()
+    t.settle()
+    assert t.texts() == ["a0 b2 c0"]
+    t.close()
+
+
+def test_async_item_handler_that_moved_to_a_field_does_not_go_on_in_the_next_one_there():
+    class Moved(Board):
+        selected: Task = Task()
+
+        def take(self) -> None:
+            self.selected, *rest = self.tasks
+            self.tasks = tuple(rest)
+
+    gates = [asyncio.Event(), asyncio.Event()]
+
+    class Long(Task):
+        async def work(self) -> None:
+            for n, gate in enumerate(gates, 1):
+                self.saved = n
+                await gate.wait()
+            self.saved = 3
+
+    first = Long(name="a")
+    t = Tester(App(Moved(tasks=(first, Long(name="b"), Long(name="c"))), board_view))
+
+    def until(done) -> None:
+        end = time.monotonic() + 10
+        while not done():
+            assert time.monotonic() < end
+            time.sleep(0.005)
+
+    def leave(gate: asyncio.Event) -> None:
+        assert t.session.loop is not None
+        t.session.loop.call_soon_threadsafe(gate.set)
+
+    t.session.submit(t.session.apply_handler, first.work).result()
+    until(lambda: t.state.tasks[0].saved == 1)
+    t.session.submit(t.session.apply_handler, Moved.take).result()
+    leave(gates[0])
+    until(lambda: t.state.selected.saved == 2)  # it followed the item
+    t.session.submit(t.session.apply_handler, Moved.take).result()
+    leave(gates[1])
+    t.settle()
+    assert (t.state.selected.name, t.state.selected.saved) == ("b", 0)
     assert t.toasts
     t.close()

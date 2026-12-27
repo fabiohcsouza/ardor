@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from ardor import (
     Button,
     Chat,
@@ -47,11 +49,17 @@ def _tool_call(turn: Turn, a: AssistantState):
     )
 
 
+def _versions(turn: Turn, latest: bool) -> dict[str, Any]:
+    """The arrows between answers, on the last message when it was retried."""
+    if not (latest and len(turn.texts) > 1):
+        return {"version": None, "on_version": None}
+    return {"version": (turn.shown, len(turn.texts)), "on_version": AssistantState.switch}
+
+
 def _message(i: int, turn: Turn, last: bool, a: AssistantState):
     text = turn.texts[turn.shown - 1]
     done = turn.phase == "done"
     latest = last and done
-    versioned = latest and len(turn.texts) > 1
     with ChatMessage(
         text,
         name=BOT,
@@ -59,8 +67,7 @@ def _message(i: int, turn: Turn, last: bool, a: AssistantState):
         pending=_status(turn, a),
         streaming=turn.phase == "write",
         meta=turn.meta if done else (),
-        version=(turn.shown, len(turn.texts)) if versioned else None,
-        on_version=AssistantState.switch if versioned else None,
+        **_versions(turn, latest),
         on_copy=bool(text) and done,
         on_retry=AssistantState.retry if latest else None,
         on_feedback=AssistantState.rate if latest else None,

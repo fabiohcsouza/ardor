@@ -96,6 +96,22 @@ def _clean_open(data: Any, events: dict[str, CalendarEvent]) -> CalendarEvent:
     return event
 
 
+def _by_id(events: tuple[CalendarEvent, ...]) -> dict[str, CalendarEvent]:
+    by_id = {e.id: e for e in events}
+    if len(by_id) != len(events) or len(events) > MAX_EVENTS:
+        raise ValueError(f"EventCalendar events need unique ids, at most {MAX_EVENTS}")
+    return by_id
+
+
+def _check_view(view: str, first_day: int | None, max_events: int) -> int:
+    """Check the options of the view; return the first day of the week, the locale's one when not given."""
+    if first_day is None:
+        first_day = current().locale.first_day
+    if view not in VIEWS or first_day not in range(7) or max_events < 1:
+        raise ValueError("EventCalendar: view is month or week, first_day 0 (Sunday) to 6, max_events at least 1")
+    return first_day
+
+
 class EventCalendar(Node):
     """A month or a week of days with events, like a notes app calendar view.
 
@@ -132,13 +148,8 @@ class EventCalendar(Node):
         **props: Any,
     ) -> None:
         items = tuple(events)
-        by_id = {e.id: e for e in items}
-        if len(by_id) != len(items) or len(items) > MAX_EVENTS:
-            raise ValueError(f"EventCalendar events need unique ids, at most {MAX_EVENTS}")
-        if first_day is None:
-            first_day = current().locale.first_day
-        if view not in VIEWS or first_day not in range(7) or max_events < 1:
-            raise ValueError("EventCalendar: view is month or week, first_day 0 (Sunday) to 6, max_events at least 1")
+        by_id = _by_id(items)
+        first_day = _check_view(view, first_day, max_events)
         super().__init__(
             events=[e.to_json() for e in items],
             view=view,

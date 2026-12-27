@@ -1,12 +1,12 @@
 # ardor
 
-[![lint](https://img.shields.io/github/actions/workflow/status/oornnery/ardor/lint.yml?branch=master&label=lint)](https://github.com/oornnery/ardor/actions/workflows/lint.yml)
-[![test](https://img.shields.io/github/actions/workflow/status/oornnery/ardor/test.yml?branch=master&label=test)](https://github.com/oornnery/ardor/actions/workflows/test.yml)
-[![release](https://img.shields.io/github/v/release/oornnery/ardor)](https://github.com/oornnery/ardor/releases/latest)
+[![lint](https://img.shields.io/github/actions/workflow/status/fabiohcsouza/ardor/lint.yml?branch=master&label=lint)](https://github.com/fabiohcsouza/ardor/actions/workflows/lint.yml)
+[![test](https://img.shields.io/github/actions/workflow/status/fabiohcsouza/ardor/test.yml?branch=master&label=test)](https://github.com/fabiohcsouza/ardor/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/fabiohcsouza/ardor)](https://github.com/fabiohcsouza/ardor/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/pyardor)](https://pypi.org/project/pyardor/)
 [![Python](https://img.shields.io/pypi/pyversions/pyardor)](https://pypi.org/project/pyardor/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/pyardor)](https://pypistats.org/packages/pyardor)
-[![license](https://img.shields.io/github/license/oornnery/ardor)](https://github.com/oornnery/ardor/blob/master/LICENSE)
+[![license](https://img.shields.io/github/license/fabiohcsouza/ardor)](https://github.com/fabiohcsouza/ardor/blob/master/LICENSE)
 
 Desktop UI in Python with the shadcn look. The window is pywebview's, with no server and no port, and the same
 app also opens in the browser with `--web`. You write the state and the view in Python and the lib does the rest:
@@ -316,8 +316,8 @@ PyInstaller, AppImage, Briefcase, wheel-only installs and the system packages a 
 Install it with [`skills`](https://github.com/vercel-labs/skills), which finds it in this repository and links it to the agents you pick (Claude Code, Codex, Cursor and others):
 
 ```bash
-npx skills add oornnery/ardor        # this project
-npx skills add oornnery/ardor -g     # your user: every project
+npx skills add fabiohcsouza/ardor        # this project
+npx skills add fabiohcsouza/ardor -g     # your user: every project
 ```
 
 `-a claude-code` picks the agent without asking. Without Node, copy the folder yourself: `skills/ardor/` goes to `~/.claude/skills/` (every project) or to `.claude/skills/` in one project. In the Claude app, zip the `ardor` folder and upload the zip where you manage skills.
@@ -436,7 +436,7 @@ Version 0.0.51. On PyPI the package is called `pyardor` (`pip install pyardor`);
   until the app closes, 500 MB at most per run.
 - The `MarkdownEditor` live mode and the `BlockEditor` lose their undo when the text changes from Python; `Terminal` keeps Tab.
 
-Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues). Two plans are written down:
+Open work is tracked in the [issues](https://github.com/fabiohcsouza/ardor/issues). Two plans are written down:
 [web mode for many users](docs/rfc/0001-web-mode-for-many-users.md) and [Android and iOS](docs/rfc/0002-android-and-ios.md).
 
 The long list of ideas for later (code editor, terminal, PDF view, form generators...)

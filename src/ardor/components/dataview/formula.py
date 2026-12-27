@@ -93,19 +93,13 @@ def _check(node: ast.AST, depth: int) -> None:
 def _check_node(node: ast.expr) -> None:
     """Raise `ValueError` unless this one node is on the whitelist; its children are not looked at."""
     match node:
-        case ast.Constant(value=v) if v is None or isinstance(v, (bool, str)):
-            if isinstance(v, str) and len(v) > MAX_STR:
-                raise ValueError("text in the formula is too long")
-        case ast.Constant(value=v) if is_number(v):
-            if not math.isfinite(v) or abs(v) > MAX_NUM:
-                raise ValueError("number in the formula is too large")
-        case ast.Name():
+        case ast.Constant(value=v) if v is None or isinstance(v, (bool, str)) or is_number(v):
+            _check_literal(v)
+        case ast.Name() | ast.BoolOp():
             pass
         case ast.BinOp(op=op) if isinstance(op, _ARITH):
             pass
         case ast.UnaryOp(op=op) if isinstance(op, (ast.USub, ast.UAdd, ast.Not)):
-            pass
-        case ast.BoolOp():
             pass
         case ast.Compare(ops=ops) if all(isinstance(op, _COMPARE) for op in ops):
             pass
@@ -113,6 +107,14 @@ def _check_node(node: ast.expr) -> None:
             pass
         case _:
             raise ValueError(f"{type(node).__name__} is not allowed in a formula")
+
+
+def _check_literal(value: Any) -> None:
+    """Raise `ValueError` for a text or a number written in the formula that is too big."""
+    if isinstance(value, str) and len(value) > MAX_STR:
+        raise ValueError("text in the formula is too long")
+    if is_number(value) and (not math.isfinite(value) or abs(value) > MAX_NUM):
+        raise ValueError("number in the formula is too large")
 
 
 def _call_fits(name: str, call: ast.Call) -> bool:
@@ -184,14 +186,17 @@ def _need_numbers(*values: Any) -> None:
 
 def _day_arith(op: ast.operator, a: Any, b: Any) -> Any:
     """Date minus date is a number of days; date plus or minus a whole number of days is a date."""
-    whole = [x for x in (a, b) if isinstance(x, int) and not isinstance(x, bool)]
     if isinstance(op, ast.Sub) and isinstance(a, date) and isinstance(b, date):
         return (a - b).days
-    if isinstance(a, date) and len(whole) == 1 and isinstance(op, (ast.Add, ast.Sub)) and b is whole[0]:
+    if isinstance(op, ast.Add) and _is_whole(a):
+        a, b = b, a  # `3 + date` is `date + 3`
+    if isinstance(a, date) and _is_whole(b) and isinstance(op, (ast.Add, ast.Sub)):
         return a + timedelta(days=b if isinstance(op, ast.Add) else -b)
-    if isinstance(b, date) and len(whole) == 1 and isinstance(op, ast.Add):
-        return b + timedelta(days=a)
     raise TypeError("these values cannot be combined")
+
+
+def _is_whole(value: Any) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _arith(op: ast.operator, a: Any, b: Any) -> Any:
@@ -200,11 +205,19 @@ def _arith(op: ast.operator, a: Any, b: Any) -> Any:
     if isinstance(op, ast.Add) and isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(op, ast.Mult) and isinstance(a, str) != isinstance(b, str):
-        text, count = (a, b) if isinstance(a, str) else (b, a)
-        if not isinstance(count, int) or isinstance(count, bool) or count < 0 or len(text) * count > MAX_STR:
-            raise ValueError("text repeated too many times")
-        return text * count
+        return _repeat(a, b) if isinstance(a, str) else _repeat(b, a)
     _need_numbers(a, b)
+    return _number_arith(op, a, b)
+
+
+def _repeat(text: str, count: Any) -> str:
+    """`text * count`, refused when the result would be too long."""
+    if not _is_whole(count) or count < 0 or len(text) * count > MAX_STR:
+        raise ValueError("text repeated too many times")
+    return text * count
+
+
+def _number_arith(op: ast.operator, a: Any, b: Any) -> Any:
     match op:
         case ast.Add():
             return a + b
@@ -286,15 +299,26 @@ def _call(name: str, call: ast.Call, env: dict[str, Any]) -> Any:
     if _fn(name) == "if":
         return _eval(args[1] if _eval(args[0], env) else args[2], env)
     values = [_eval(a, env) for a in args]
-    sep = ", "
-    for kw in call.keywords:
-        sep = _eval(kw.value, env)
-        if not isinstance(sep, str):
-            raise TypeError("a text was expected")
+    sep = _separator(call.keywords, env)
     if name in ("len", "contains", "join"):
         return _list_call(name, values, sep)
     if name in ("today", "days", "add_days", "year", "month", "day", "weekday"):
         return _day_call(name, values, env)
+    return _number_call(name, values)
+
+
+def _separator(keywords: list[ast.keyword], env: dict[str, Any]) -> str:
+    """The `sep=` of a `join`, `", "` without it."""
+    sep = ", "
+    for kw in keywords:
+        sep = _eval(kw.value, env)
+        if not isinstance(sep, str):
+            raise TypeError("a text was expected")
+    return sep
+
+
+def _number_call(name: str, values: list[Any]) -> Any:
+    """The functions that only take numbers."""
     _need_numbers(*values)
     match name, values:
         case "sum", [*_]:
@@ -310,14 +334,39 @@ def _call(name: str, call: ast.Call, env: dict[str, Any]) -> Any:
     raise ValueError(f"wrong arguments for {name}()")
 
 
+def _lookup(name: str, env: dict[str, Any]) -> Any:
+    if name not in env:
+        raise ValueError(f"unknown field {name!r}")
+    return env[name]
+
+
+def _bool_chain(is_and: bool, parts: list[ast.expr], env: dict[str, Any]) -> Any:
+    """`and` / `or` as Python does them: the value that decides, the rest is not evaluated."""
+    result: Any = is_and
+    for part in parts:
+        result = _eval(part, env)
+        if bool(result) != is_and:
+            break
+    return result
+
+
+def _compare_chain(left: ast.expr, ops: list[ast.cmpop], rights: list[ast.expr], env: dict[str, Any]) -> bool:
+    """`a < b <= c`: each pair in turn, false at the first that fails."""
+    a = _eval(left, env)
+    for op, right in zip(ops, rights, strict=True):
+        b = _eval(right, env)
+        if not _compare(a, op, b):
+            return False
+        a = b
+    return True
+
+
 def _eval(node: ast.expr, env: dict[str, Any]) -> Any:
     match node:
         case ast.Constant(value=v):
             return v
         case ast.Name(id=name):
-            if name not in env:
-                raise ValueError(f"unknown field {name!r}")
-            return env[name]
+            return _lookup(name, env)
         case ast.UnaryOp(op=ast.Not(), operand=x):
             return not _eval(x, env)
         case ast.UnaryOp(op=op, operand=x):
@@ -327,20 +376,9 @@ def _eval(node: ast.expr, env: dict[str, Any]) -> Any:
         case ast.BinOp(left=a, op=op, right=b):
             return _fit(_arith(op, _eval(a, env), _eval(b, env)))
         case ast.BoolOp(op=op, values=parts):
-            result: Any = isinstance(op, ast.And)
-            for part in parts:
-                result = _eval(part, env)
-                if bool(result) != isinstance(op, ast.And):
-                    break
-            return result
+            return _bool_chain(isinstance(op, ast.And), parts, env)
         case ast.Compare(left=left, ops=ops, comparators=rights):
-            a = _eval(left, env)
-            for op, right in zip(ops, rights, strict=True):
-                b = _eval(right, env)
-                if not _compare(a, op, b):
-                    return False
-                a = b
-            return True
+            return _compare_chain(left, ops, rights, env)
         case ast.Call(func=ast.Name(id=name)) as call:
             return _fit(_call(name, call, env))
     raise ValueError("not allowed")  # unreachable after `parse`

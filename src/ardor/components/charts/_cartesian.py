@@ -97,6 +97,13 @@ def _stack(
         return tops, [[0.0] * len(values) for values in tops]
     if any(v is not None and v < 0 for _, values in series for v in values):
         raise ValueError("chart: stacked=True needs non-negative values")
+    return _running_totals(series, length)
+
+
+def _running_totals(
+    series: list[tuple[str, list[float | None]]], length: int
+) -> tuple[list[list[float]], list[list[float]]]:
+    """Each series on top of the ones before it."""
     uppers: list[list[float]] = []
     lowers: list[list[float]] = []
     run = [0.0] * length
@@ -106,6 +113,16 @@ def _stack(
         lowers.append(run)
         run = top
     return uppers, lowers
+
+
+def _length(series: list[tuple[str, list[float | None]]]) -> int:
+    """The number of points of the longest series."""
+    return max((len(values) for _, values in series), default=0)
+
+
+def _categories(labels: Sequence[Any], count: int) -> list[str]:
+    """One label per point; empty where `labels` has none."""
+    return [str(labels[i]) if i < len(labels) else "" for i in range(count)]
 
 
 def _runs(values: Sequence[float | None]) -> list[range]:
@@ -198,6 +215,11 @@ def _columns(
     return "".join(parts)
 
 
+def _series_at(series: Sequence[tuple[str, Any]], names: Collection[str]) -> set[int]:
+    """The positions of the series with these names."""
+    return {k for k, (n, _) in enumerate(series) if n in names}
+
+
 def _line_area(
     data: Mapping[str, Sequence[Any]],
     labels: Sequence[Any],
@@ -214,7 +236,7 @@ def _line_area(
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
-    length = max((len(values) for _, values in series), default=0)
+    length = _length(series)
     names = _legend_names(series) if legend else []
     box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
     if length == 0:
@@ -230,7 +252,7 @@ def _line_area(
     def y_at(value: float) -> float:
         return box.bottom - axis.ratio(value) * box.h
 
-    cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
+    cats = _categories(labels, length)
     body = (
         _grid(box, axis)
         + (_y_labels(box, axis, pick.text) if y_axis else "")
@@ -242,7 +264,7 @@ def _line_area(
             y_at,
             area=area,
             smooth=smooth,
-            faded={k for k, (n, _) in enumerate(series) if n in faded},
+            faded=_series_at(series, faded),
         )
         + _x_labels(cats, [x_at(i) for i in range(length)], box.bottom + 18, box.w)
         + _columns(cats, series, uppers, box, x_at, y_at, pick)
@@ -357,8 +379,8 @@ def _bars(
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
-    count = max((len(values) for _, values in series), default=0)
-    cats = [str(labels[i]) if i < len(labels) else "" for i in range(count)]
+    count = _length(series)
+    cats = _categories(labels, count)
     names = _legend_names(series) if legend else []
     box, height = _bar_layout(cats, names, horizontal=horizontal, aspect=aspect)
     if count == 0:
@@ -371,8 +393,8 @@ def _bars(
     def pos(value: float) -> float:
         return box.left + axis.ratio(value) * box.w if horizontal else box.bottom - axis.ratio(value) * box.h
 
-    slot = (box.h if horizontal else box.w) / count
-    origin = box.top if horizontal else box.left
+    room, origin = (box.h, box.top) if horizontal else (box.w, box.left)
+    slot = room / count
     thick = min(slot * 0.7, 56.0)
     parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis, pick.text) if labelled else ""]
     for i, title in enumerate(cats):

@@ -136,6 +136,15 @@ def _radial(
     thick = 18.0 if len(pairs) == 1 else 14.0
     names = [name for name, _ in pairs] if legend and not single else []
     height = _PIE + _legend_h(names, _PIE)
+    rings = _rings(pairs, maximum, thick, pick)
+    if single and center is None:
+        center = _percent(100 * pairs[0][1] / maximum) if share else pick.text(pairs[0][1])
+    body = rings + _center(center) + (_legend(names, _PIE, height) if names else "")
+    return _svg(_PIE, height, f"{label}. {_spoken(pairs, maximum, pick)}", body, picked=pick.selected is not None)
+
+
+def _rings(pairs: list[tuple[str, float]], maximum: float, thick: float, pick: _Picker) -> str:
+    """One ring per value, from the outside in."""
     parts = []
     for k, (name, value) in enumerate(pairs):
         radius = _PIE / 2 - thick / 2 - 4 - k * (thick + 6)
@@ -143,11 +152,12 @@ def _radial(
         track_and_arc = _ring(k, radius, thick, fraction)
         tip = _tip("", [(name, value, k)], pick)
         parts.append(f'<g class="ring" {tip} {pick.attrs("", k, name, value)}>{track_and_arc}</g>')
-    if single and center is None:
-        center = _percent(100 * pairs[0][1] / maximum) if share else pick.text(pairs[0][1])
-    body = "".join(parts) + _center(center) + (_legend(names, _PIE, height) if names else "")
-    spoken = "; ".join(
+    return "".join(parts)
+
+
+def _spoken(pairs: list[tuple[str, float]], maximum: float, pick: _Picker) -> str:
+    """The values of the rings for a screen reader."""
+    return "; ".join(
         t("chart.of", name=name or t("chart.value"), value=pick.text(value), max=pick.text(maximum))
         for name, value in pairs
     )
-    return _svg(_PIE, height, f"{label}. {spoken}", body, picked=pick.selected is not None)

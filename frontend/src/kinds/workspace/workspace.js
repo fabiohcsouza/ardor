@@ -243,6 +243,13 @@ function wsLook(el, p) {
   else el.style.removeProperty("--ws-tab-height");
 }
 
+/** The component of `empty=`: there only while no document is open. */
+UI.kind("workspace-empty", {
+  create() {
+    return UI.h("div", "ui-ws-empty");
+  },
+});
+
 UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");

@@ -22,6 +22,20 @@ DATE_ORDERS = {"iso": "{yyyy}-{mm}-{dd}", "dmy": "{dd}/{mm}/{yyyy}", "mdy": "{mm
 _CURRENCY = re.compile(r"[A-Z]{3}")
 
 
+def _check_week_start(day: int | None) -> None:
+    if day is not None and (isinstance(day, bool) or day not in range(7)):
+        raise ValueError("week_start is a weekday from 0 (Monday) to 6 (Sunday)")
+
+
+def _check_time_zone(name: str | None) -> None:
+    if name is None:
+        return
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError(f"unknown time zone {name!r}") from exc
+
+
 @dataclass(frozen=True, slots=True)
 class Locale:
     """How numbers, money, dates and times look.
@@ -49,15 +63,10 @@ class Locale:
             raise ValueError(f"language is a lowercase code such as 'en', got {self.language!r}")
         if not _CURRENCY.fullmatch(self.currency):
             raise ValueError(f"currency is a code such as 'USD', got {self.currency!r}")
-        if self.week_start is not None and (isinstance(self.week_start, bool) or self.week_start not in range(7)):
-            raise ValueError("week_start is a weekday from 0 (Monday) to 6 (Sunday)")
+        _check_week_start(self.week_start)
         if self.date not in DATE_ORDERS and "{" not in self.date:
             raise ValueError(f"date is {', '.join(DATE_ORDERS)} or a pattern like '{{dd}}.{{mm}}.{{yyyy}}'")
-        if self.time_zone is not None:
-            try:
-                ZoneInfo(self.time_zone)
-            except (ZoneInfoNotFoundError, ValueError) as exc:
-                raise ValueError(f"unknown time zone {self.time_zone!r}") from exc
+        _check_time_zone(self.time_zone)
         object.__setattr__(self, "decimal", self.decimal or lang.decimal)
         object.__setattr__(self, "group", self.group or lang.group)
 
