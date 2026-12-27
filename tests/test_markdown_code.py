@@ -6,7 +6,7 @@ import re
 import pytest
 
 from ardor import App, Code, Markdown, State
-from ardor.components.markdown import highlight, render_markdown
+from ardor.components.markdown import MAX_LIST_DEPTH, highlight, render_markdown
 from ardor.testing import Tester
 
 
@@ -196,3 +196,9 @@ def test_blocks_indented_to_the_item_after_a_blank_line_continue_it():
 def test_a_line_that_is_not_indented_after_a_blank_line_ends_the_list():
     assert render_markdown("- a\n\nafter") == "<ul><li>a</li></ul><p>after</p>"
     assert render_markdown("- a\n\n- b\n\nafter") == "<ul><li>a</li><li>b</li></ul><p>after</p>"
+
+
+def test_lists_nested_without_end_still_render():
+    out = render_markdown("\n".join("  " * i + f"- item{i}\n" for i in range(1500)))
+    assert out.count("<ul>") == out.count("</ul>") == MAX_LIST_DEPTH + 1
+    assert all(f"item{i}" in out for i in (0, MAX_LIST_DEPTH, MAX_LIST_DEPTH + 1, 1499))

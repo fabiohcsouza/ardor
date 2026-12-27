@@ -155,6 +155,7 @@ def _token(kind: str, text: str, lang: str) -> str:
 
 
 MAX_HIGHLIGHT_CHARS = 200_000  # above this the code goes out escaped only
+MAX_LIST_DEPTH = 32  # lists inside lists; text from outside must not end the view with a `RecursionError`
 MAX_HIGHLIGHT_LINE = 2_000  # and also if any line exceeds this
 
 
@@ -316,17 +317,19 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
-def _continued(lines: list[str], i: int, column: int) -> tuple[str, int]:
+def _continued(lines: list[str], i: int, column: int, depth: int) -> tuple[str, int]:
     """After a blank line: the lines indented to the item's content `column` belong to the item (CommonMark). They
-    render as blocks: a paragraph, a fence, a nested list."""
+    render as blocks: a paragraph, a fence, a nested list. Past `MAX_LIST_DEPTH` they are one paragraph."""
     block: list[str] = []
     while (j := _next_filled(lines, i)) < len(lines) and _indent(lines[j]) >= column:
         block += [line[column:] for line in lines[i : j + 1]]
         i = j + 1
-    return render_markdown("\n".join(block)), i
+    if block and depth >= MAX_LIST_DEPTH:
+        return f"<p>{inline(' '.join(line.strip() for line in block if line.strip()))}</p>", i
+    return _blocks("\n".join(block), None, depth + 1), i
 
 
-def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple[str, int]:
+def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str, depth: int) -> tuple[str, int]:
     """`<ul>` or `<ol>` (with `start`, as in the source). An item goes on with the lines that are not a block start (a
     lazy continuation, as in CommonMark), with fenced code that is indented, and with the blocks indented to its
     content after a blank line. A blank line between items keeps the list."""
@@ -334,23 +337,29 @@ def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple
     start = f' start="{int(first[1])}"' if first and int(first[1]) != 1 else ""
     items: list[str] = []
     while i < len(lines) and (m := pattern.match(lines[i])):
-        text, out = [m[1]], ""
-        i += 1
-        while i < len(lines) and lines[i].strip():
-            if lines[i][0].isspace() and (fence := FENCE.match(lines[i])):
-                code, i = _fence(lines, i, fence)
-                out += inline(" ".join(text)) + code
-                text = []
-            elif _is_block_start(lines[i]):
-                break
-            else:
-                text.append(lines[i].strip())
-                i += 1
-        body, i = _continued(lines, i, m.start(1))
-        items.append(f"<li>{out}{inline(' '.join(text))}{body}</li>")
+        item, i = _list_item(lines, i, m, depth)
+        items.append(item)
         if (j := _next_filled(lines, i)) < len(lines) and pattern.match(lines[j]):
             i = j
     return f"<{tag}{start}>{''.join(items)}</{tag}>", i
+
+
+def _list_item(lines: list[str], i: int, m: re.Match[str], depth: int) -> tuple[str, int]:
+    """The `<li>` of the item `m` found at line `i`, and the line after it."""
+    text, out = [m[1]], ""
+    i += 1
+    while i < len(lines) and lines[i].strip():
+        if lines[i][0].isspace() and (fence := FENCE.match(lines[i])):
+            code, i = _fence(lines, i, fence)
+            out += inline(" ".join(text)) + code
+            text = []
+        elif _is_block_start(lines[i]):
+            break
+        else:
+            text.append(lines[i].strip())
+            i += 1
+    body, i = _continued(lines, i, m.start(1), depth)
+    return f"<li>{out}{inline(' '.join(text))}{body}</li>", i
 
 
 def _fence(lines: list[str], i: int, m: re.Match[str]) -> tuple[str, int]:
@@ -383,7 +392,7 @@ def _heading(level: int, text: str, seen: dict[str, int] | None) -> str:
     return f'<h{level} id="md-{slug}{"" if seen[slug] == 1 else f"-{seen[slug]}"}">{body}</h{level}>'
 
 
-def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tuple[str, int]:
+def _block(lines: list[str], i: int, seen: dict[str, int] | None, depth: int) -> tuple[str, int]:
     line = lines[i]
     if m := FENCE.match(line):
         return _fence(lines, i, m)
@@ -393,7 +402,7 @@ def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tupl
         return "<hr>", i + 1
     for pattern, tag in ((_BULLET, "ul"), (_ORDERED, "ol")):
         if pattern.match(line):
-            return _list(lines, i, pattern, tag)
+            return _list(lines, i, pattern, tag, depth)
     if line.startswith(">"):
         quote: list[str] = []
         while i < len(lines) and lines[i].startswith(">"):
@@ -410,15 +419,19 @@ def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tupl
 
 def render_markdown(text: str, *, ids: bool = False) -> str:
     """Subset of Markdown → safe HTML. `ids=True` gives each heading an id (`markdown_outline` lists them)."""
+    return _blocks(text, {} if ids else None, 0)
+
+
+def _blocks(text: str, seen: dict[str, int] | None, depth: int) -> str:
+    """The blocks of `text`, which is inside `depth` lists."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[str] = []
-    seen: dict[str, int] | None = {} if ids else None
     i = 0
     while i < len(lines):
         if not lines[i].strip():
             i += 1
             continue
-        chunk, i = _block(lines, i, seen)
+        chunk, i = _block(lines, i, seen, depth)
         out.append(chunk)
     return "".join(out)
 
