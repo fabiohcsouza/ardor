@@ -3,7 +3,8 @@
   .ui-code-editor {
     height: 24rem;
     min-height: 6rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
     background: var(--background);
     overflow: hidden;

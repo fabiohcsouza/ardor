@@ -43,6 +43,16 @@ def tabs_icons(s):
         yield Text(f"Open tab: {s.layout.tab_line}. The arrows skip Billing, which is disabled.", muted=True)
 
 
+def tabs_side(s):
+    tabs = [
+        ("search", "Search", {"icon": "search"}),
+        ("library", "Library", {"icon": "book-open"}),
+        ("comments", "Comments", {"icon": "message-circle"}),
+    ]
+    with Tabs(value=LayoutState.tab_side, tabs=tabs, variant="icons", label="Side panel", width="100%"):
+        yield Text(f"Panel: {s.layout.tab_side}.", muted=True)
+
+
 def tabs_vertical(s):
     tabs = [("general", "General"), ("notices", "Notices"), ("privacy", "Privacy")]
     with Tabs(value=LayoutState.tab_vert, tabs=tabs, orientation="vertical", label="Preferences"):
@@ -68,12 +78,18 @@ def tabs_page(s):
             '`orientation="vertical"`: the list sits at the side and the arrows are ↑ and ↓.',
             width=30,
         ),
+        demo(
+            tabs_side,
+            "Icons only",
+            '`variant="icons"` for a side panel: the label is the tooltip and the accessible name.',
+            width=30,
+        ),
         props={
             "value": "The id of the active tab. Accepts a state field.",
             "tabs": 'List of `(id, label)`, `(id, label, {"icon": name, "disabled": True})` or a dict '
             '`{"id":, "label":, "icon":, "disabled":}`.',
             "orientation": "`horizontal` (default) or `vertical`.",
-            "variant": "`default` (pill) or `line` (underline on the active tab).",
+            "variant": "`default` (pill), `line` (underline on the active tab) or `icons` (icon only).",
             "on_change": "Handler that receives the id; replaces the automatic write.",
             "label": "Name of the tab set for screen readers.",
         },

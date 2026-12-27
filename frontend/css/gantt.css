@@ -4,7 +4,8 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
     background: var(--background);
     overflow: hidden;

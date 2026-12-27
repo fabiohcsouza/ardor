@@ -17,6 +17,7 @@ from ._validate import (
     _clean_tags,
     _digits_cleaner,
     _options,
+    _row,
     _same,
     _today,
     _values,
@@ -37,7 +38,7 @@ def _pick_options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
     """
     out: list[dict[str, Any]] = []
     for raw in options:
-        option = tuple(raw)
+        option = tuple(_row(raw))
         if len(option) == 2 and isinstance(option[1], (list, tuple)):
             out.extend({**item, "group": str(option[0])} for item in _pick_options(option[1]))
             continue

@@ -13,9 +13,9 @@
     width: 100%;
     height: 2.25rem;
     padding: 0 0.75rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: calc(var(--radius) - 2px);
-    background: transparent;
     color: var(--foreground);
     font-size: var(--text-base);
     text-align: left;

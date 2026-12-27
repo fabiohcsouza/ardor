@@ -28,6 +28,7 @@ from ._validate import (
     _clean_slider,
     _clean_text,
     _options,
+    _row,
     _values,
 )
 from .markdown import inline_html
@@ -440,7 +441,7 @@ class RadioGroup(Node):
     ) -> None:
         if orientation not in ("vertical", "horizontal"):
             raise ValueError(f"RadioGroup: orientation must be 'vertical' or 'horizontal', got {orientation!r}")
-        rows = [list(option) for option in options]
+        rows = [_row(option) for option in options]
         opts = _options([row[:2] for row in rows])
         for opt, row in zip(opts, rows, strict=True):
             if len(row) > 2 and row[2]:

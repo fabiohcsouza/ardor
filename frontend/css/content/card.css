@@ -206,7 +206,8 @@
     color: var(--secondary-foreground);
   }
   .ui-badge.outline {
-    border-color: var(--border);
+    border-color: transparent;
+    background: var(--control-fill);
     color: var(--foreground);
   }
   .ui-badge.success {

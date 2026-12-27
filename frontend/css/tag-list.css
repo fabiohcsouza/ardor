@@ -3,7 +3,8 @@
   .ui-tag-list .ui-toggle {
     height: 1.75rem;
     padding: 0 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: 9999px;
     font-size: 0.8125rem;
   }

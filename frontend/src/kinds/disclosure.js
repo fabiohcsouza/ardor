@@ -10,7 +10,10 @@ function renderTabButtons(el, node) {
   tabs.forEach(([id, label, opts], index) => {
     const btn = UI.h("button", "ui-tab");
     if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
-    btn.append(label);
+    if (p.variant === "icons") {
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    } else btn.append(label);
     btn.disabled = !!opts?.disabled;
     btn.type = "button";
     btn.id = `ui-tab-${node.id}-${index}`;
@@ -99,6 +102,7 @@ function tabsKeys(el, ev) {
 function tabsLook(el, p) {
   el.classList.toggle("vertical", p.orientation === "vertical");
   el.classList.toggle("line", p.variant === "line");
+  el.classList.toggle("icons", p.variant === "icons");
   el._tablist.setAttribute("aria-orientation", p.orientation === "vertical" ? "vertical" : "horizontal");
 }
 
@@ -125,14 +129,15 @@ UI.kind("tabs", {
       syncTabs(el, node);
       return true;
     }
-    if (prop === "orientation" || prop === "variant") {
+    if (prop === "orientation") {
       tabsLook(el, node.p);
       return true;
     }
-    if (prop === "tabs" || prop === "label") {
+    if (prop === "tabs" || prop === "label" || prop === "variant") {
+      tabsLook(el, node.p);
       const hadFocus = el._tablist.contains(document.activeElement);
       renderTabButtons(el, node);
-      if (hadFocus) el._tablist.querySelector('[aria-selected="true"]')?.focus();
+      if (hadFocus) el._tablist.querySelector('[tabindex="0"]')?.focus(); // the selected tab, else the first
       return true;
     }
     return false;

@@ -2,6 +2,24 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.67 (2026-12-27)
+
+### Changed
+
+- Buttons, badges, toggle groups, fields, editors and the remaining boxes have no outline either: controls are
+  filled, the selected toggle is darker, and the cells of the code field are spaced apart.
+- The radius and scale of the `Appearance` panel are segmented controls.
+- The `Whiteboard` shows the key of each tool on its button, and a hint while it is empty.
+
+### Added
+
+- `Tabs(variant="icons")`: tabs with only an icon, for a side panel; the label is the tooltip and accessible name.
+
+### Fixed
+
+- `Select`, `Combobox`, `RadioGroup`, `ToggleGroup` and `TransferList` accept plain strings as options. Before, the
+  letters of the string were read as value, label and icon.
+
 ## 0.0.66 (2026-12-27)
 
 ### Changed

@@ -317,3 +317,8 @@ def test_list_pick_tree_and_props():
     assert t.state.expanded == ("db",)
     t.send("tree", "toggle", ["db", False])
     assert t.state.expanded == ()
+
+
+def test_a_plain_string_option_is_its_own_value_and_label():
+    for node in (Select("Two", ["One", "Two"]), Combobox("Two", ["One", "Two"]), RadioGroup("Two", ["One", "Two"])):
+        assert [(o["value"], o["label"]) for o in node.props["options"]] == [("One", "One"), ("Two", "Two")]

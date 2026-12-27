@@ -10,7 +10,7 @@
     border: 1px solid transparent;
     box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
-    background: var(--background);
+    background: var(--card);
   }
   .ui-chat.flush {
     flex: 1 1 auto;
@@ -65,7 +65,7 @@
   .ui-chat .ui-chat-jump {
     position: absolute;
     bottom: 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: 50%;
     background: var(--background);
     box-shadow: var(--shadow-xs);
@@ -434,9 +434,9 @@
     align-items: flex-end;
     gap: 0.5rem;
     padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: calc(var(--radius) + 4px);
-    background: transparent;
     box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
@@ -470,9 +470,9 @@
     gap: 0.375rem;
     max-width: 14rem;
     padding: 0.125rem 0.25rem 0.125rem 0.5rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: calc(var(--radius) - 2px);
-    background: var(--secondary);
     color: var(--secondary-foreground);
     font-size: var(--text-xs);
     animation: ui-chat-rise var(--duration-base) var(--ease-out);

@@ -5,7 +5,8 @@
     flex-direction: column;
     height: 32rem;
     min-height: 8rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    box-shadow: var(--surface-shadow);
     border-radius: var(--radius);
     background: var(--muted);
     overflow: hidden;
@@ -31,9 +32,9 @@
     width: 3.5rem;
     height: 1.75rem;
     padding: 0 0.375rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: calc(var(--radius) - 2px);
-    background: transparent;
     color: var(--foreground);
     font: inherit;
     text-align: right;

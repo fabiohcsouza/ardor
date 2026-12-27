@@ -11033,7 +11033,10 @@ function renderTabButtons(el, node) {
   tabs.forEach(([id, label, opts], index) => {
     const btn = UI.h("button", "ui-tab");
     if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
-    btn.append(label);
+    if (p.variant === "icons") {
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    } else btn.append(label);
     btn.disabled = !!opts?.disabled;
     btn.type = "button";
     btn.id = `ui-tab-${node.id}-${index}`;
@@ -11122,6 +11125,7 @@ function tabsKeys(el, ev) {
 function tabsLook(el, p) {
   el.classList.toggle("vertical", p.orientation === "vertical");
   el.classList.toggle("line", p.variant === "line");
+  el.classList.toggle("icons", p.variant === "icons");
   el._tablist.setAttribute("aria-orientation", p.orientation === "vertical" ? "vertical" : "horizontal");
 }
 
@@ -11148,14 +11152,15 @@ UI.kind("tabs", {
       syncTabs(el, node);
       return true;
     }
-    if (prop === "orientation" || prop === "variant") {
+    if (prop === "orientation") {
       tabsLook(el, node.p);
       return true;
     }
-    if (prop === "tabs" || prop === "label") {
+    if (prop === "tabs" || prop === "label" || prop === "variant") {
+      tabsLook(el, node.p);
       const hadFocus = el._tablist.contains(document.activeElement);
       renderTabButtons(el, node);
-      if (hadFocus) el._tablist.querySelector('[aria-selected="true"]')?.focus();
+      if (hadFocus) el._tablist.querySelector('[tabindex="0"]')?.focus(); // the selected tab, else the first
       return true;
     }
     return false;
@@ -25706,6 +25711,7 @@ function wbRender(el) {
     keys: new Set([...el._slot.children].map((c) => c.dataset.key)),
   };
   const drawn = el._shapes.filter((s) => !s.hidden);
+  el._empty.hidden = el._shapes.length > 0; // a board with hidden shapes is not empty
   el._world.replaceChildren(
     ...drawn.map((s) =>
       UI.wb.draw(s, {
@@ -25816,6 +25822,10 @@ function wbToolbar(el, icons) {
     const b = wbButton(icons[tool], `${UI.t(name)} (${key})`, () => wbSetTool(el, tool));
     b.setAttribute("aria-pressed", "false");
     b.setAttribute("aria-keyshortcuts", key);
+    const hint = UI.h("span", "ui-wb-key");
+    hint.textContent = key;
+    hint.setAttribute("aria-hidden", "true");
+    b.append(hint);
     el._toolBtns[tool] = b;
     bar.append(b);
     if (tool === "hand") bar.append(UI.h("span", "ui-wb-sep"));
@@ -25943,7 +25953,9 @@ UI.kind("whiteboard", {
     foot.append(wbZoomBar(el, icons), UI.wb.arrangeBar(el, icons));
     const bars = UI.h("div", "ui-wb-bars");
     bars.append(wbToolbar(el, icons), wbColors(el, icons), foot);
-    el.append(wbSvg(el, p.label), UI.wb.embedLayer(el), bars, el._layers, ta);
+    el._empty = UI.h("p", "ui-wb-empty");
+    el._empty.textContent = UI.t("whiteboard.empty");
+    el.append(wbSvg(el, p.label), UI.wb.embedLayer(el), el._empty, bars, el._layers, ta);
     wbListen(el);
     el.classList.toggle("ui-wb-readonly", !!p.readonly);
     wbSetTool(el, p.tool || "select");

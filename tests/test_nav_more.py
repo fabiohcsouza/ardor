@@ -117,3 +117,15 @@ def test_list_disabled_item_cannot_be_picked():
     assert t.state.picked == "Apple"
     t.send("list", "pick", 1)
     assert t.state.picked == "Apple"  # the disabled one does not pass
+
+
+def test_icon_tabs_need_an_icon_and_a_name():
+    tabs = Tabs(value="a", variant="icons", tabs=[("a", "Search", {"icon": "search"})])
+    assert tabs.props["variant"] == "icons"
+    with pytest.raises(ValueError, match="icon and a label"):
+        Tabs(value="a", variant="icons", tabs=[("a", "Search")])
+    with pytest.raises(ValueError, match="icon and a label"):
+        Tabs(value="a", variant="icons", tabs=[("a", "", {"icon": "search"})])
+    for blank in (None, "  "):
+        with pytest.raises(ValueError, match="icon and a label"):
+            Tabs(value="a", variant="icons", tabs=[("a", blank, {"icon": "search"})])

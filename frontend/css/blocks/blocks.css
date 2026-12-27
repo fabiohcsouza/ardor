@@ -123,7 +123,7 @@
   .ui-block.t-callout .ui-block-body {
     margin: 0.125rem 0;
     padding: 0.625rem 0.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
     background: var(--muted);
   }
@@ -150,9 +150,9 @@
     height: 1rem;
     margin: 0.25rem 0.25rem 0 0.125rem;
     padding: 0;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    background: var(--mark-fill);
     border-radius: 4px;
-    background: transparent;
     color: transparent;
     box-shadow: var(--shadow-xs);
     cursor: pointer;
@@ -281,7 +281,7 @@
     place-content: center;
     width: 1.75rem;
     height: 1.75rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 4px);
     background: var(--background);
     color: var(--muted-foreground);
@@ -312,9 +312,9 @@
     width: 14rem;
     height: 2rem;
     padding: 0 0.5rem;
-    border: 1px solid var(--input);
+    border: 1px solid transparent;
+    background: var(--control-fill);
     border-radius: calc(var(--radius) - 2px);
-    background: transparent;
     color: inherit;
     font-size: var(--text-sm);
   }

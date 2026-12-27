@@ -590,6 +590,7 @@ PT: dict[str, Label] = {
     "whiteboard.color.success": "Sucesso",
     "whiteboard.color.warning": "Aviso",
     "whiteboard.color_fill": "Cor e preenchimento",
+    "whiteboard.empty": "Escolha uma ferramenta e comece a desenhar",
     "whiteboard.fill": "Preencher",
     "whiteboard.fit": "Ajustar ao conteúdo",
     "whiteboard.hide": "Ocultar",

@@ -82,3 +82,7 @@ def test_line_tabs_scroll_a_search_has_one_clear_button_and_a_read_only_document
 
 def test_a_graph_settles_around_a_node_with_many_edges():
     run("graph-hubs")
+
+
+def test_icon_tabs_keep_focus_and_a_board_of_hidden_shapes_is_not_empty():
+    run("icon-panels")

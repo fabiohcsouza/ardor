@@ -586,6 +586,7 @@ LABELS = {
     "whiteboard.color.success": "Success",
     "whiteboard.color.warning": "Warning",
     "whiteboard.color_fill": "Color and fill",
+    "whiteboard.empty": "Pick a tool and start drawing",
     "whiteboard.fill": "Fill",
     "whiteboard.fit": "Fit to content",
     "whiteboard.hide": "Hide",
