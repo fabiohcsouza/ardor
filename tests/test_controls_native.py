@@ -94,3 +94,7 @@ def test_a_side_panel_unpins_and_closes_from_its_buttons():
 
 def test_tooltip_menu_width_and_hover_grip():
     run("look-gaps")
+
+
+def test_a_compact_page_lines_its_children_up():
+    run("page-width")

@@ -9,7 +9,7 @@ from typing import Any
 from ..effects.effects import set_theme
 from ..icons import icon_svg
 from ..l10n import pick
-from ..theme import ACCENTS, BASES, RADII, SCALES, Look, look_css
+from ..theme import ACCENTS, BASES, RADII, SCALES, WIDTHS, Look, look_css
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_handler
 
@@ -34,6 +34,9 @@ APPEARANCE_LABELS = {
     "accent": "Accent",
     "radius": "Radius",
     "scale": "Scale",
+    "width": "Page width",
+    "compact": "Compact",
+    "large": "Large",
     "motion": "Animations",
     "motion_description": "Off, takes effect instantly.",
     "default": "Default",
@@ -169,6 +172,7 @@ def _clean_look(data: Any) -> Look:
         (look.accent, {"default": None, **ACCENTS}),
         (look.radius, RADII),
         (look.scale, SCALES),
+        (look.width, WIDTHS),
     )
     if not all(value in allowed for value, allowed in options) or not isinstance(look.motion, bool):
         raise ValueError("appearance not in options")
@@ -176,15 +180,16 @@ def _clean_look(data: Any) -> Look:
 
 
 class Appearance(Node):
-    """Appearance panel (mode, base color, accent, radius, scale and animations), like the shadcn one.
+    """Appearance panel (mode, base color, accent, radius, scale, page width and animations), like the shadcn one.
 
     Binds to a `Look` field: `Popover(Button(icon="moon"), Appearance(S.look))`. Applies at once; to keep it
     across openings, save `state.look` wherever you prefer. Holds while the panel is in the tree.
     `heading=False` removes the title, to put the panel in a `Card` that already has its own.
     `on_change=S.restyle` replaces the write to the field and receives the validated `Look`.
     `labels={"title": "Appearance", "mode": "Mode"}` replaces the panel texts (partial dict; the rest stays in
-    English). Keys: title, description, mode, base, accent, radius, scale, motion, motion_description,
-    default, light, dark, system and the name of each accent (blue, violet, pink, red, orange, yellow, green).
+    English). Keys: title, description, mode, base, accent, radius, scale, width, compact, large, motion,
+    motion_description, default, light, dark, system and the name of each accent (blue, violet, pink, red, orange,
+    yellow, green).
     """
 
     kind = "appearance"
@@ -207,6 +212,7 @@ class Appearance(Node):
             accent=look.accent,
             radius=look.radius,
             scale=look.scale,
+            page_width=look.width,  # `width=` is the panel's own size
             motion=look.motion,
             css=look_css(look),
             labels=text,
@@ -216,6 +222,7 @@ class Appearance(Node):
             + [[name, text[name], _swatch(h, 0.2)] for name, h in ACCENTS.items()],
             radii=list(RADII),
             scales=list(SCALES),
+            widths=[[name, text[name]] for name in WIDTHS],
             **props,
         )
         if on_change is not None:

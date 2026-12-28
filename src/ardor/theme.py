@@ -165,12 +165,15 @@ ACCENTS: dict[str, float] = {
 }
 RADII = (0.0, 0.3, 0.5, 0.625, 0.75, 1.0)
 SCALES = (90, 100, 110, 125)
+WIDTHS = {"compact": "48rem", "default": "72rem", "large": ""}  # widest a Page's content gets
 _GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
 
 
 @dataclass(frozen=True, slots=True)
 class Look:
-    """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%) and animations.
+    """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%), page width and animations.
+
+    `width="large"` (the whole window) is the start; `compact` and `default` center the content of every `Page`.
 
     ```python
     class Settings(State):
@@ -179,7 +182,7 @@ class Look:
     state = Settings()
 
     def view(s):
-        yield Appearance(s.look)
+        yield Appearance(Settings.look)
     ```
     """
 
@@ -189,6 +192,7 @@ class Look:
     radius: float = 0.625
     scale: int = 100
     motion: bool = True
+    width: Literal["compact", "default", "large"] = "large"
 
 
 def _tint(value: str, hue: float, chroma: float) -> str:
@@ -210,6 +214,28 @@ def _accent(hue: float) -> dict[str, str]:
     return {"primary": primary, "primary-foreground": fg, "ring": primary}
 
 
+# roots with `width:100%`: with side margins they would overflow the page
+_FULL_WIDTH = ("audio", "aspect", "blocks", "chart", "datagrid", "file-drop", "file-upload", "flow", "graph",
+               "input-group", "note-header", "progress", "skeleton", "tour", "transfer", "whiteboard")  # fmt: skip
+
+
+def _page_width(width: str) -> tuple[str, str]:
+    """Side margins on what a `Page` holds; a stretched child then fits, and one with a smaller limit keeps it."""
+    # `lazy` and `ContextMenu` wrap their content in boxless elements: it is the page that lays it out
+    boxless = (".ui-fragment>", ".ui-context-wrap>.ui-context-area>")
+    pages = [".ui-page>", *(f".ui-page>{a}" for a in boxless), *(f".ui-page>{a}{b}" for a in boxless for b in boxless)]
+    kids = ",".join(f"{page}*" for page in pages)
+    keep = ".ui-header,.ui-fab,.ui-chart.pie,.ui-chart.radial,dialog,[popover]"  # they place themselves
+    item = f":where({kids}):where(:not({keep}))"
+    side = f"max(0px,(100% - {width})/2)"
+    full = ",".join(f".ui-{name}" for name in _FULL_WIDTH)
+    carousel = ",".join(f"{page}.ui-carousel" for page in pages)  # its arrows live in its own margin
+    margins = (
+        f"{item}{{margin-inline:{side}!important}}{carousel}{{margin-inline:max(3rem,(100% - {width})/2)!important}}"
+    )
+    return margins, f"@layer components{{:is({kids}):is({full}){{width:auto}}}}"
+
+
 def look_css(look: Look) -> str:
     """CSS for the appearance; goes after the tokens (same layer), so it wins over them."""
     hue, chroma = BASES[look.base]
@@ -220,11 +246,16 @@ def look_css(look: Look) -> str:
         dark |= _accent(ACCENTS[look.accent])
     light |= {"radius": f"{look.radius}rem", "scale": str(look.scale / 100)}
     css = f":root{{{_declarations(light)}}}:root.dark{{{_declarations(dark)}}}"
+    after = ""
+    if width := WIDTHS[look.width]:
+        margins, full = _page_width(width)
+        css += margins
+        after = full
     if not look.motion:  # !important in an earlier layer beats all the others
         off = "transition:none!important;animation:none!important"
         # separate rules: a selector the engine does not know drops the whole rule
         css += f"*,*::before,*::after{{{off}}}::backdrop{{{off}}}::details-content{{{off}}}"
-    return f"@layer tokens{{{css}}}"
+    return f"@layer tokens{{{css}}}{after}"
 
 
 # ---------------------------------------------------------------- color → luminance (WCAG)

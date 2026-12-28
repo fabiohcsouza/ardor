@@ -19,14 +19,19 @@ from native_driver import Page
 
 from ardor import (
     App,
+    Appearance,
+    Badge,
     BarChart,
     Block,
     BlockEditor,
     Button,
+    Card,
+    Carousel,
     ChatInput,
     Checkbox,
     Column,
     Combobox,
+    ContextMenu,
     DataGrid,
     DatePicker,
     DropdownMenu,
@@ -37,6 +42,7 @@ from ardor import (
     Input,
     Item,
     KeyCapture,
+    Look,
     MenuItem,
     MenuSeparator,
     MenuSub,
@@ -52,10 +58,14 @@ from ardor import (
     Sortable,
     State,
     Switch,
+    Table,
+    TableColumn,
     Tabs,
     Text,
     Whiteboard,
+    lazy,
 )
+from ardor import Page as PageBox
 from ardor.transport.native import NativeTransport, run_native
 
 # Does a CSS rule change the background of `el` on :hover? (The headless window cannot move a real pointer.)
@@ -664,6 +674,23 @@ def look_gaps(page: Page) -> dict[str, Any]:
     return {}
 
 
+def page_width(page: Page) -> dict[str, Any]:
+    """A compact page lines its children up on one column, inside a `lazy` too, and a badge stays at its left."""
+    left = "Math.round(document.querySelector('[data-key={}]').getBoundingClientRect().left)"
+    wide = "Math.round(document.querySelector('[data-key={}]').getBoundingClientRect().width)"
+    page.until(f"{wide.format('card')} === 768", timeout=5)
+    page.until(f"{left.format('badge')} === {left.format('card')}", timeout=5)
+    page.until(f"{wide.format('late')} === 768 && {left.format('late')} === {left.format('card')}", timeout=5)
+    page.until(f"{wide.format('table')} === 768 && {wide.format('grid')} === 768", timeout=5)
+    page.until(f"{wide.format('menu')} === 768 && {left.format('menu')} === {left.format('card')}", timeout=5)
+    box = "document.querySelector('.ui-page')"
+    page.until(f"{box}.scrollWidth === {box}.clientWidth", timeout=5)
+    default = "[...document.querySelectorAll('.page_width > .ui-look-option')].find(o => o.textContent === 'Default')"
+    page.js(default + ".click(); true")
+    page.until("getComputedStyle(document.querySelector('[data-key=slides]')).marginLeft === '48px'", timeout=5)
+    return {}
+
+
 def side_panel(page: Page) -> dict[str, Any]:
     """The pin floats the panel over the page and the close button hides it; Python hears both."""
     panel = "document.querySelector('[data-key=side]')"
@@ -672,6 +699,23 @@ def side_panel(page: Page) -> dict[str, Any]:
     page.js(panel + ".querySelector('[aria-label*=Close]').click(); true")
     page.until(f"{panel}.hidden && document.querySelector('[data-key=py]').textContent === 'False False'", timeout=5)
     return {}
+
+
+class Narrow(State):
+    look: Look = Look(width="compact")
+
+
+def narrow_view(s):
+    with PageBox():
+        yield Card("Summary", key="card")
+        yield Badge("new", key="badge")
+        yield Table([{"name": "app.py"}], [TableColumn("name", "Name")], key="table")
+        yield DataGrid([{"id": "1", "name": "app.py"}], [GridColumn("name", "Name")], key="grid")
+        yield Carousel(Card("One"), key="slides")
+        with ContextMenu(items=[MenuItem("Copy")]):
+            yield Card("Menu", key="menu")
+        yield lazy(lambda: [Card("Later", key="late"), Card("Last")], key="more")
+        yield Appearance(Narrow.look, width="20rem")
 
 
 APPS: dict[str, Callable[[], App[Any]]] = {
@@ -689,6 +733,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "panels": lambda: App(Panels(), panels_view),
     "dock": lambda: App(Dock(), dock_view),
     "gaps": lambda: App(Dock(), gaps_view),
+    "narrow": lambda: App(Narrow(), narrow_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
@@ -707,6 +752,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "icon-panels": ("panels", icon_panels),
     "side-panel": ("dock", side_panel),
     "look-gaps": ("gaps", look_gaps),
+    "page-width": ("narrow", page_width),
     "long-menu": ("long-menu", long_menu),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
