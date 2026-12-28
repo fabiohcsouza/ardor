@@ -233,16 +233,18 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             self._static(path)
 
         def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            fits = 0 <= length <= MAX_BODY
+            # read before any refusal: closing with unread bytes resets the connection on Windows, losing the answer
+            raw = self.rfile.read(length) if fits else b""
             if not self._local():
                 return
             if not self._authorized():
                 self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
                 return
-            length = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= length <= MAX_BODY:
+            if not fits:
                 self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
                 return
-            raw = self.rfile.read(length)
             url = urlparse(self.path)
             if url.path.startswith("/api/upload/"):
                 self._upload(url.path.removeprefix("/api/upload/"), parse_qs(url.query), raw)

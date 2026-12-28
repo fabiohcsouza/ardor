@@ -35,7 +35,9 @@ from ardor import (
     DataGrid,
     DatePicker,
     DropdownMenu,
+    Fab,
     Field,
+    FloatingPanel,
     Graph,
     GraphNode,
     GridColumn,
@@ -708,6 +710,69 @@ def side_panel(page: Page) -> dict[str, Any]:
     return {}
 
 
+class FloatChat(State):
+    shown: bool = False
+    reply: str = ""
+    behind: int = 0
+
+    def toggle(self) -> None:
+        self.shown = not self.shown
+
+    def bump(self) -> None:
+        self.behind += 1
+
+
+def float_chat_view(s: FloatChat):
+    yield Button("Behind", on_click=FloatChat.bump, key="behind")
+    yield Text(f"{s.behind} {s.reply}", key="mirror")
+    yield Fab("message-circle", "Chat", key="fab", on_click=FloatChat.toggle)
+    with FloatingPanel(title="Chat", open=FloatChat.shown, anchor="fab", key="panel"):
+        yield Input(FloatChat.reply, key="reply")
+
+
+def floating_panel(page: Page) -> dict[str, Any]:
+    """Opens beside the Fab, leaves the page usable, keeps the draft on close, moves by keyboard inside the window."""
+    fab = "document.querySelector('[data-key=fab]')"
+    panel = "document.querySelector('.ui-floating-panel')"
+    handle = "document.querySelector('.ui-floating-handle')"
+    page.js(f"{fab}.click(); true")
+    page.until(f"{panel}.matches(':popover-open')", timeout=5)
+    assert page.js("document.activeElement.closest('.ui-floating-panel') !== null")
+    assert page.js(f"{fab}.getAttribute('aria-expanded')") == "true"
+    page.js("document.querySelector('[data-key=behind]').click(); true")  # the page behind stays usable
+    page.until("document.querySelector('[data-key=mirror]').textContent.startsWith('1 ')", timeout=5)
+    page.type("[data-key=reply] input", "An unfinished reply")
+    page.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); true")
+    page.until(f"!{panel}.matches(':popover-open') && document.activeElement === {fab}", timeout=5)
+    page.until("document.querySelector('[data-key=mirror]').textContent === '1 An unfinished reply'", timeout=5)
+    page.js(f"{fab}.click(); true")
+    page.until(f"{panel}.matches(':popover-open')", timeout=5)
+    assert page.js("document.querySelector('[data-key=reply] input').value") == "An unfinished reply"
+    assert page.js("document.querySelectorAll('.ui-floating-grip circle').length") == 6
+    # Esc from a Dialog inside the panel belongs to the dialog
+    page.js(f"""(() => {{ const d = document.createElement('dialog');
+      {panel}.querySelector('.ui-floating-body').append(d);
+      d.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Escape', bubbles: true}})); d.remove(); }})(); true""")
+    assert page.js(f"{panel}.matches(':popover-open')")
+    page.js(f"{handle}.focus(); true")
+    left = page.js(f"{panel}.getBoundingClientRect().left")
+    page.js(f"{handle}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowRight', bubbles: true}})); true")
+    assert page.js(f"{panel}.getBoundingClientRect().left") > left
+    page.js(f"""(() => {{
+      for (const key of ['ArrowLeft', 'ArrowUp'])
+        for (let i = 0; i < 300; i++) {handle}.dispatchEvent(new KeyboardEvent('keydown', {{key, bubbles: true}}));
+    }})(); true""")
+    box = page.js(f"""(() => {{ const r = {panel}.getBoundingClientRect();
+      return {{left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight}}; }})()""")
+    assert box["left"] >= 8, box
+    assert box["top"] >= 8, box
+    assert box["right"] <= box["w"] - 8, box
+    assert box["bottom"] <= box["h"] - 8, box
+    page.js(f"{panel}.querySelector('.ui-modal-close').click(); true")
+    page.until(f"!{panel}.matches(':popover-open') && {fab}.getAttribute('aria-expanded') === 'false'", timeout=5)
+    return {}
+
+
 class Narrow(State):
     look: Look = Look(width="compact")
 
@@ -745,6 +810,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "panels": lambda: App(Panels(), panels_view),
     "dock": lambda: App(Dock(), dock_view),
     "gaps": lambda: App(Dock(), gaps_view),
+    "float-chat": lambda: App(FloatChat(), float_chat_view),
     "narrow": lambda: App(Narrow(), narrow_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
@@ -763,6 +829,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "item-flush": ("flush", item_flush),
     "icon-panels": ("panels", icon_panels),
     "side-panel": ("dock", side_panel),
+    "floating-panel": ("float-chat", floating_panel),
     "look-gaps": ("gaps", look_gaps),
     "page-width": ("narrow", page_width),
     "long-menu": ("long-menu", long_menu),

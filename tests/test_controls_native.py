@@ -92,6 +92,10 @@ def test_a_side_panel_unpins_and_closes_from_its_buttons():
     run("side-panel")
 
 
+def test_a_floating_panel_opens_beside_the_fab_keeps_its_draft_and_moves_inside_the_window():
+    run("floating-panel")
+
+
 def test_tooltip_menu_width_and_hover_grip():
     run("look-gaps")
 

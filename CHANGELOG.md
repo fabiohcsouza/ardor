@@ -2,6 +2,20 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.71 (2026-12-28)
+
+### Added
+
+- `FloatingPanel`: a movable window opened from a `Fab`, for a small chat over any page. Not modal: the page stays
+  usable. `anchor=` takes the Fab's key, so the panel opens beside it and follows it; without one it sits at the
+  bottom right. Drag the header or use the arrow keys (Shift moves farther) and it never leaves the window, even
+  after a resize. Closing keeps the content and state; Esc closes when the focus is inside and returns it to what
+  opened the panel. On a narrow window it becomes a full sheet. New label: `overlay.move_panel`.
+
+### Fixed
+
+- Web mode on Windows: a refused request gets its answer (403) instead of a dropped connection.
+
 ## 0.0.70 (2026-12-27)
 
 ### Added

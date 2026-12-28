@@ -20,6 +20,7 @@ class ActionsState(State):
     view: str = "month"
     period: str | None = "month"
     fab_clicks: int = 0
+    fab_panel: bool = False
     link_clicks: int = 0
     span: str = "week"
     playing: bool = False
@@ -54,6 +55,9 @@ class ActionsState(State):
 
     def new_fab(self) -> None:
         self.fab_clicks += 1
+
+    def toggle_fab_panel(self) -> None:
+        self.fab_panel = not self.fab_panel
 
     def to_top(self) -> None:
         toast("Back to the top")

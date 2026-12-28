@@ -440,6 +440,7 @@ LABELS = {
     "outline.label": "On this page",
     # ---- overlay
     "overlay.dialog": "Dialog",
+    "overlay.move_panel": "Use the arrow keys to move the panel",
     "overlay.panel": "Panel",
     # ---- pagination
     "pagination.label": "Pagination",

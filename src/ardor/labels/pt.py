@@ -444,6 +444,7 @@ PT: dict[str, Label] = {
     "outline.label": "Nesta página",
     # ---- overlay
     "overlay.dialog": "Diálogo",
+    "overlay.move_panel": "Use as setas para mover o painel",
     "overlay.panel": "Painel",
     # ---- pagination
     "pagination.label": "Paginação",

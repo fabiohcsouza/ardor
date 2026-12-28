@@ -5788,6 +5788,108 @@
   }
 }
 
+@layer components {
+  .ui-floating-panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-floating-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    animation: ui-fade-in var(--duration-fast) var(--ease-out);
+  }
+  .ui-floating-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .ui-floating-handle {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.5rem;
+    border-radius: calc(var(--radius) - 4px);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .ui-floating-handle:active {
+    cursor: grabbing;
+  }
+  .ui-floating-grip {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-floating-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--text-base);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-floating-header .ui-modal-close {
+    width: 2rem;
+    height: 2rem;
+    margin: 0;
+  }
+  .ui-floating-header .ui-modal-close:hover {
+    background: var(--accent);
+  }
+  .ui-floating-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+    padding: 1rem;
+    overflow: auto;
+  }
+  @media (max-width: 47.99rem) {
+    .ui-floating-panel {
+      inset: 0;
+      min-width: 100%;
+      max-width: 100%;
+      min-height: 100%;
+      max-height: 100%;
+      border: 0;
+      border-radius: 0;
+    }
+    .ui-floating-header {
+      padding-top: max(0.25rem, env(safe-area-inset-top));
+      padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+    }
+    .ui-floating-header .ui-modal-close {
+      width: max(44px, 2.75rem);
+      height: max(44px, 2.75rem);
+    }
+    .ui-floating-header .ui-floating-handle {
+      cursor: default;
+      touch-action: auto;
+    }
+    .ui-floating-header .ui-floating-grip {
+      display: none;
+    }
+    .ui-floating-body {
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+  }
+}
+
 /* FlowSteps: steps as cards in a column; the branches of a block are boxes inside its card. */
 @layer components {
   .ui-steps {

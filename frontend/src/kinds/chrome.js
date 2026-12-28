@@ -49,7 +49,10 @@ UI.kind("fab", {
     el.setAttribute("aria-label", node.p.label);
     el.title = node.p.label;
     el.append(UI.icon(node.p.icon, 18));
-    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    el.addEventListener("click", () => {
+      if (el.hasAttribute("aria-controls")) el.focus({ preventScroll: true });
+      UI.emit(el._node.id, "click");
+    });
     return el;
   },
 });

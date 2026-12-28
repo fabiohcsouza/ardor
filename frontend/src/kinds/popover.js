@@ -9,7 +9,7 @@ function menuShortcut(keys) {
 
 // Positions a `popover` panel next to the trigger (`side`: side; `align`: start, center or end along it),
 // or at the click point (context menu). With no room on the requested side, flips to the opposite.
-function positionPanel(panel, trigger, options = {}) {
+function panelPoint(panel, trigger, options) {
   const { point = null, gap = 4, side = "bottom", align = "start", shift = 0 } = options;
   const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // without the enter zoom
   const vw = window.innerWidth;
@@ -40,23 +40,38 @@ function positionPanel(panel, trigger, options = {}) {
   }
   left = Math.max(8, Math.min(left, vw - rect.width - 8));
   top = Math.max(8, Math.min(top, vh - rect.height - 8));
-  panel.style.left = `${Math.max(0, left)}px`;
-  panel.style.top = `${Math.max(0, top)}px`;
+  return { x: left, y: top };
 }
 
-// Keeps an open panel beside its trigger: the page around may still be laying out when it opens (a side panel
-// arriving, a theme change) and the panel's own content may grow.
-function followTrigger(panel, trigger, options) {
+function positionPanel(panel, trigger, options = {}) {
+  const at = panelPoint(panel, trigger, options);
+  panel.style.left = `${at.x}px`;
+  panel.style.top = `${at.y}px`;
+  return at;
+}
+
+// Keep an open panel positioned while layout changes, without rewriting its position each frame.
+function watchPanel(panel, trigger, place) {
   let seen = "";
+  let frame;
   const step = () => {
     if (!panel.isConnected || !panel.matches(":popover-open")) return;
-    const r = trigger.getBoundingClientRect();
-    const now = `${r.left},${r.top},${r.width},${r.height},${panel.offsetWidth},${panel.offsetHeight}`;
-    if (now !== seen) positionPanel(panel, trigger, options());
+    const r = trigger()?.getBoundingClientRect();
+    const now = `${r?.left},${r?.top},${r?.width},${r?.height},${panel.offsetWidth},${panel.offsetHeight},${window.innerWidth},${window.innerHeight}`;
+    if (now !== seen) place();
     seen = now;
-    requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
   };
   step();
+  return () => cancelAnimationFrame(frame);
+}
+
+function followTrigger(panel, trigger, options) {
+  watchPanel(
+    panel,
+    () => trigger,
+    () => positionPanel(panel, trigger, options()),
+  );
 }
 
 // ---------------------------------------------------------------- Popover

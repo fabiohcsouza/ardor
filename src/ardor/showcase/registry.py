@@ -211,6 +211,7 @@ GROUPS: dict[str, Group] = {
                 "Dialog",
                 "Sheet",
                 "Drawer",
+                "FloatingPanel",
                 "Popover",
                 "Tooltip",
                 "HoverCard",

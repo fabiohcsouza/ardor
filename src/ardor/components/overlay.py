@@ -325,6 +325,48 @@ class Dialog(_Panel):
     kind = "dialog"
 
 
+class FloatingPanel(Node):
+    """A movable window that leaves the page usable. `anchor` is the key of the `Fab` that opens it.
+
+    Drag the header or focus it and use the arrow keys (Shift moves farther). On narrow windows the panel fills
+    the screen. Closing hides the panel without removing its children. Bind `open` to a boolean field, or pass
+    `on_close` to handle the `False` sent by the close button or Esc. Width and height take pixels or CSS sizes.
+
+    ```python
+    class Chat(State):
+        shown: bool = False
+        reply: str = ""
+
+        def toggle(self):
+            self.shown = not self.shown
+
+    state = Chat()
+
+    def view(s):
+        yield Fab("message-circle", "Chat", key="chat-fab", on_click=Chat.toggle)
+        with FloatingPanel(title="Chat", open=Chat.shown, anchor="chat-fab"):
+            yield Input(Chat.reply, label="Message")
+    ```
+    """
+
+    kind = "floating-panel"
+
+    def __init__(
+        self,
+        *children: Any,
+        title: str | None = None,
+        open: Any = False,
+        on_close: Handler | None = None,
+        anchor: str | int | None = None,
+        width: int | float | str = "24rem",
+        height: int | float | str = "24rem",
+        **props: Any,
+    ) -> None:
+        shown, setter = bind(open, kind="FloatingPanel")
+        super().__init__(*children, title=title, open=bool(shown), anchor=anchor, width=width, height=height, **props)
+        self.on("close", on_close or setter, clean=_clean_bool)
+
+
 class Sheet(_Panel):
     """Panel that slides in from an edge (`side`: right/left/top/bottom). Closes like Dialog.
 
