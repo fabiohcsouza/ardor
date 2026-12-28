@@ -32,6 +32,18 @@ class BlockChange:
 
     `kind` is `"add"`, `"update"`, `"remove"` or `"move"`. `block` is the block as it is now (`None` for a removal) and
     `index` its position in the new document (`-1` for a removal).
+
+    ```python
+    def store(s, changes):
+        for change in changes:
+            if change.kind == "remove":
+                del s.blocks[change.id]
+            elif change.block is not None:
+                s.blocks[change.id] = change.block
+
+    def view(s):
+        yield BlockEditor(s.doc, key="doc", on_blocks=store)
+    ```
     """
 
     kind: Literal["add", "update", "remove", "move"]

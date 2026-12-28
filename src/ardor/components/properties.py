@@ -56,6 +56,15 @@ class Property:
 
     The value is checked by `DataField` (the same types and rules as `DataView`); `person` is a `select` of names
     and `url` a text that must be an `http`, `https` or `mailto` address. `editable=False` makes one row read-only.
+
+    ```python
+    def view(s):
+        fields = (
+            Property("summary", "Summary"),
+            Property("owner", "Owner", "person", ("Ada", "Grace"), icon="user"),
+        )
+        yield Properties(fields, {"summary": "Ship the Q3 plan.", "owner": "Ada"})
+    ```
     """
 
     name: str

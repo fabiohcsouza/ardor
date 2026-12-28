@@ -24,7 +24,17 @@ CATALOGUE: dict[str, Label] = dict(LABELS)
 
 
 def label_keys() -> dict[str, Label]:
-    """Every label of the library with its English text: the list a translator starts from."""
+    """Every label of the library with its English text: the list a translator starts from.
+
+    ```python
+    keys = label_keys()
+
+    def view(s):
+        yield Text(keys["common.cancel"])
+
+    App(State(), view, labels={"common.cancel": "Dismiss"})
+    ```
+    """
     return dict(CATALOGUE)
 
 

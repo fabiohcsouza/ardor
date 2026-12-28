@@ -47,6 +47,12 @@ class TableColumn:
     `format` is a shortcut (`"number"`, `"money"`, `"percent"`, `"date"`, `"datetime"`) or a function from value
     to text; numbers go right. `badge` (map value -> tone, or function) shows the value in a `Badge`.
     `searchable` marks the columns the `DataTable` filter looks at (none marked = all).
+
+    ```python
+    def view(s):
+        rows = [{"name": "app.py", "size": 2048}, {"name": "notes.md", "size": 312}]
+        yield Table(rows, [TableColumn("name", "Name"), TableColumn("size", "Size", format="number", align="right")])
+    ```
     """
 
     name: str
@@ -478,6 +484,11 @@ class Log(Node):
     """Monospace lines; with `follow=True` (default) it scrolls to the end on its own when new ones arrive.
 
     `on_scroll(state, event)` is the one from `Scroll`: receives a `ScrollEvent`.
+
+    ```python
+    def view(s):
+        yield Log(["server started", "listening on :8000"])
+    ```
     """
 
     kind = "log"

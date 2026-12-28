@@ -45,6 +45,15 @@ class Locale:
     (fields `{d} {dd} {m} {mm} {mmm} {mmmm} {yyyy} {wd} {wwd}`). `week_start` is 0 (Monday) to 6 (Sunday); `None`
     leaves each component its own (Monday in `DataView`, Sunday in the calendars). `hour12` shows `3:05 PM`.
     `time_zone` is an IANA name (`"America/Sao_Paulo"`); `None` shows times as they come.
+
+    ```python
+    from datetime import date
+
+    def view(s):
+        loc = Locale("pt", region="BR", currency="BRL", week_start=6)
+        yield Text(format_money(1234.5, loc))
+        yield Text(format_date(date(2026, 1, 31), loc))
+    ```
     """
 
     language: str = "en"

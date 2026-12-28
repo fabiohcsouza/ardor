@@ -158,7 +158,14 @@ def names_in(text: str) -> frozenset[str]:
 
 
 def formula_error(text: str, fields: Iterable[Any]) -> str | None:
-    """Why `text` cannot be a formula over `fields` (names, or objects with a `name`), or `None` if it can."""
+    """Why `text` cannot be a formula over `fields` (names, or objects with a `name`), or `None` if it can.
+
+    ```python
+    def view(s):
+        yield Text(str(formula_error("price * qty", ["price"])))
+        yield Text(str(formula_error("price * qty", ["price", "qty"])))
+    ```
+    """
     known = {f if isinstance(f, str) else f.name for f in fields}
     try:
         unknown = sorted(names_in(text) - known)
@@ -389,6 +396,12 @@ def evaluate(text: str, env: dict[str, Any], today: date | None = None) -> Any:
     day `today()` gives (default: the real day).
 
     A text that is not a valid formula gives `ERR` too; `formula_error` is how the app tells the person why.
+
+    ```python
+    def view(s):
+        total = evaluate_formula("price * qty", {"price": 10, "qty": 3})
+        yield Text(str(total))
+    ```
     """
     try:
         return _eval(parse(text), {**env, _TODAY: today} if today else env)

@@ -129,6 +129,12 @@ class Select(Node):
     last;
     `("Fruits", [options])` groups under a label. `size="sm"` shrinks the trigger; `max_height="12rem"` limits the list,
     which scrolls. Changing `options` from Python updates the open list.
+
+    ```python
+    def view(s):
+        options = [("month", "Monthly"), ("year", "Yearly", {"disabled": True})]
+        yield Select(s.plan, options, placeholder="Choose a plan", label="Billing")
+    ```
     """
 
     kind = "select"
@@ -176,6 +182,12 @@ class Combobox(Node):
     Same options, groups and disabled option as `Select`. `allow_create=True` offers "Create “text”" when nothing
     matches and delivers the new text (up to 100 characters); `loading=True` shows a spinner in the list while
     options arrive.
+
+    ```python
+    def view(s):
+        options = [("js", "JavaScript"), ("py", "Python"), ("rs", "Rust")]
+        yield Combobox(s.language, options, placeholder="Language", allow_create=True)
+    ```
     """
 
     kind = "combobox"
@@ -259,7 +271,13 @@ class SortableList(Node):
 
 
 class Tags(Node):
-    """Editable tags: Enter adds, empty Backspace or × removes. Value is a tuple of texts."""
+    """Editable tags: Enter adds, empty Backspace or × removes. Value is a tuple of texts.
+
+    ```python
+    def view(s):
+        yield Tags(s.labels, label="Labels", placeholder="Add a label")
+    ```
+    """
 
     kind = "tags"
 
@@ -337,6 +355,12 @@ class DatePicker(Node):
 
     Accepts `mode="range"` (value `(start, end)`, typed as `dd/mm/yyyy - dd/mm/yyyy`) and `first_day`, like
     `Calendar` (`today` too). A date outside `min`/`max` is rejected, typed or not.
+
+    ```python
+    def view(s):
+        yield DatePicker(s.due, label="Due date", min="2026-01-01")
+        yield DatePicker(s.holiday, mode="range", label="Holiday")
+    ```
     """
 
     kind = "datepicker"
@@ -381,7 +405,13 @@ class DatePicker(Node):
 
 
 class ColorPicker(Node):
-    """`#rrggbb` color in the native `<input type=color>` picker."""
+    """`#rrggbb` color in the native `<input type=color>` picker.
+
+    ```python
+    def view(s):
+        yield ColorPicker(s.brand, label="Brand color")
+    ```
+    """
 
     kind = "colorpicker"
 
@@ -411,7 +441,13 @@ class ColorPicker(Node):
 
 
 class InputOTP(Node):
-    """Code of `length` digits; sends partial text on each edit and `complete` when fully filled."""
+    """Code of `length` digits; sends partial text on each edit and `complete` when fully filled.
+
+    ```python
+    def view(s):
+        yield InputOTP(s.code, length=6, label="Verification code")
+    ```
+    """
 
     kind = "otp"
 
@@ -448,7 +484,13 @@ class InputOTP(Node):
 
 
 class Rating(Node):
-    """Stars from 0 to `max`. Sends the chosen number."""
+    """Stars from 0 to `max`. Sends the chosen number.
+
+    ```python
+    def view(s):
+        yield Rating(s.stars, max=5, label="Rate this build")
+    ```
+    """
 
     kind = "rating"
 

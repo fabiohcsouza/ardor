@@ -28,6 +28,13 @@ class FlowStep:
 
     With `steps` (a tuple, also an empty one) it is a block that holds other steps; `otherwise` adds the else branch.
     `icon` is a Lucide name (the default says whether it is a step, a block or a block with else).
+
+    ```python
+    def view(s):
+        digest = FlowStep("mail", "Send the digest", "email", "mail")
+        check = FlowStep("check", "Any new orders?", "if", steps=(digest,))
+        yield FlowSteps((FlowStep("open", "Open the orders page", "open", "globe"), check))
+    ```
     """
 
     id: str

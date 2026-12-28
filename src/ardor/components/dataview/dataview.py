@@ -180,6 +180,17 @@ class DataView(Column):
     the app to keep in its `views`; with it the toolbar has a "Properties" menu. `week_start` is the weekday a week
     begins on (0 Monday ... 6 Sunday) in the date filters, the charts, the timeline and the calendar; left out, it is
     the one of the app's locale (one that says nothing: Monday, and Sunday in the calendar).
+
+    ```python
+    class Tasks(State):
+        rows: tuple = ({"id": 1, "title": "Ship", "status": "To do"},)
+
+    state = Tasks()
+    fields = [DataField("title"), DataField("status", type="select", options=("To do", "Done"))]
+
+    def view(s):
+        yield DataView(s.rows, fields, views=[ViewSpec("table"), ViewSpec("board", group_by="status")])
+    ```
     """
 
     def __init__(

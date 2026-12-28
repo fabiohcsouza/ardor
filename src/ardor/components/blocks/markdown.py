@@ -141,7 +141,13 @@ def _emit(
 
 def blocks_to_markdown(blocks: Iterable[Block], sources: Mapping[str, Iterable[Block]] | None = None) -> str:
     """The document as markdown (task, callout, toggle, table, image and columns forms; see the module doc).
-    `sources` are the blocks of other documents that synced blocks point at (as given to `BlockEditor`)."""
+    `sources` are the blocks of other documents that synced blocks point at (as given to `BlockEditor`).
+
+    ```python
+    def view(s):
+        yield Text(blocks_to_markdown(s.doc), mono=True)
+    ```
+    """
     items = tuple(blocks)
     extra = tuple(b for part in (sources or {}).values() for b in part)
     held = {b.id: b for b in (*items, *extra)}
@@ -209,7 +215,14 @@ def _where(top: dict[str, Any] | None) -> dict[str, Any]:
 def markdown_to_blocks(text: str) -> tuple[Block, ...]:
     """Read the markdown that `blocks_to_markdown` writes (and similar): one line, one block; a ``` or ~~~ fence becomes
     code, a `<details>` a toggle with the blocks up to its `</details>`, the column comments columns and a GFM table
-    a table."""
+    a table.
+
+    ```python
+    def view(s):
+        heading, task = markdown_to_blocks("# Trip\\n- [ ] Renew the passport")
+        yield BlockEditor((heading, task))
+    ```
+    """
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[Block] = []
     stack: list[dict[str, Any]] = []  # the open toggles and columns

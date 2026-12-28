@@ -66,6 +66,19 @@ class LanguageServer:
     jumps only inside the same file; for another one call `definition(path, position)` in your own `on_definition`.
     Not covered: incremental sync, pull diagnostics, rename, code actions, formatting, signature help, snippets
     (a snippet completion types its label), completions that add an import (they are left out).
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+        problems: tuple[CodeDiagnostic, ...] = ()
+
+    state = Doc()
+    LSP = LanguageServer(["pyright-langserver", "--stdio"], root=".")
+
+    def editor(s):
+        yield CodeEditor(s.text, key="main", language="py", **LSP.hooks("main.py", s.text, Doc.problems))
+    LSP.app = App(state, editor)
+    ```
     """
 
     def __init__(

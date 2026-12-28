@@ -32,6 +32,16 @@ def snap_connectors(shapes: tuple[Shape, ...]) -> tuple[Shape, ...]:
 
     The end looks from the shape toward the other end (or toward the other shape's centre). The page keeps
     this up to date while the user edits; use it on boards written in code so `x`, `y`, `w`, `h` agree.
+
+    ```python
+    a = Shape("a", "rect", x=0, y=0, w=100, h=60)
+    b = Shape("b", "rect", x=200, y=0, w=100, h=60)
+    arrow = Shape("link", "arrow", x=0, y=0, w=200, h=0, start="a", end="b")
+    shapes = snap_connectors((a, b, arrow))
+
+    def view(s):
+        yield Text(f"{shapes[2].x}, {shapes[2].y}")
+    ```
     """
     by_id = {s.id: s for s in shapes if s.type not in UNANCHORED}
     return tuple(_snap(s, by_id) for s in shapes)

@@ -51,7 +51,20 @@ def send(key: str | int, name: str, data: Any = None) -> None:
     every window that has a view. A key with no component on screen, or a component without `receive`, is ignored
     (in `--dev` the page warns once in the console): the component may simply not be there, and Python never knows.
 
-    Order holds per key: the messages reach the page in the order the handlers ran."""
+    Order holds per key: the messages reach the page in the order the handlers ran.
+
+    ```python
+    class Gauge(JsComponent):
+        kind = "gauge"   # its JS defines receive(el, name, data)
+
+    class Load(State):
+        def progress(self, value: int):
+            send("gauge", "to", value)
+
+    def view(s):
+        yield Gauge(key="gauge")
+    ```
+    """
     _page_key("send", key)
     if not isinstance(name, str) or not 0 < len(name) <= SEND_NAME_MAX:
         raise ValueError(f"send: the name must be a text of 1 to {SEND_NAME_MAX} characters, got {name!r}")
@@ -77,7 +90,19 @@ def chat_append(key: str | int, delta: str) -> None:
 
     When the stream ends, store the whole text in the `State` and call `chat_append_end(key)` in the same handler:
     the page then renders the full Markdown once, and the kept text is dropped. The tail also leaves the page when the
-    message gets another `text` or `streaming=False`. `delta` has at most `DELTA_MAX` characters (empty is ignored)."""
+    message gets another `text` or `streaming=False`. `delta` has at most `DELTA_MAX` characters (empty is ignored).
+
+    ```python
+    class Chat(State):
+        streaming: bool = True
+
+        def start(self):
+            chat_append("answer", "The result is ")
+
+    def view(s):
+        yield ChatMessage(key="answer", streaming=s.streaming)
+    ```
+    """
     _page_key("chat_append", key)
     if not isinstance(delta, str) or len(delta) > DELTA_MAX:
         raise ValueError(f"chat_append: delta must be a text of up to {DELTA_MAX} characters")
@@ -87,7 +112,21 @@ def chat_append(key: str | int, delta: str) -> None:
 
 def chat_append_end(key: str | int) -> None:
     """End the stream of `ChatMessage(key=...)`: forget the text kept for it and clear the tail in the page. Call it
-    when the final text goes to the `State` (and when the stream is cancelled)."""
+    when the final text goes to the `State` (and when the stream is cancelled).
+
+    ```python
+    class Chat(State):
+        text: str = ""
+        streaming: bool = False
+
+        def finish(self, text: str):
+            self.text, self.streaming = text, False
+            chat_append_end("answer")
+
+    def view(s):
+        yield ChatMessage(s.text, key="answer", streaming=s.streaming)
+    ```
+    """
     _page_key("chat_append_end", key)
     _sink("chat_append_end").actions.append(lambda session: session.streams.end(session, key))
 
@@ -117,6 +156,16 @@ def cancellable(key: Hashable) -> None:
 
         def stop(self):
             cancel("reply")
+
+    ```python
+    class Model(State):
+        async def reply(self, text: str):
+            cancellable("reply")
+            chat_append("answer", text)
+
+        def stop(self):
+            cancel("reply")
+    ```
     """
     hash(key)
     task = asyncio.current_task()
@@ -160,6 +209,15 @@ def terminal_write(key: str, data: str | bytes) -> None:
             os.write(self.fd, data.encode())
 
     Each chunk is one event of the queue, so read big chunks (64 KB) rather than line by line.
+
+    ```python
+    class Shell(State):
+        def greet(self):
+            terminal_write("sh", "hello\\r\\n")
+
+    def view(s):
+        yield Terminal("sh", height="20rem")
+    ```
     """
     _terminal_key("terminal_write", key)
     if not isinstance(data, (str, bytes)):
@@ -168,13 +226,35 @@ def terminal_write(key: str, data: str | bytes) -> None:
 
 
 def terminal_clear(key: str) -> None:
-    """Clear the `Terminal(key)` (screen and scrollback) and forget its kept output."""
+    """Clear the `Terminal(key)` (screen and scrollback) and forget its kept output.
+
+    ```python
+    class Shell(State):
+        def clear(self):
+            terminal_clear("sh")
+
+    def view(s):
+        yield Terminal("sh", readonly=True)
+        yield Button("Clear", on_click=Shell.clear)
+    ```
+    """
     _terminal_key("terminal_clear", key)
     _sink("terminal_clear").actions.append(lambda session: session.terminals.clear(session, key))
 
 
 def terminal_focus(key: str) -> None:
-    """Put the keyboard focus in the `Terminal(key)`."""
+    """Put the keyboard focus in the `Terminal(key)`.
+
+    ```python
+    class Shell(State):
+        def focus(self):
+            terminal_focus("sh")
+
+    def view(s):
+        yield Terminal("sh")
+        yield Button("Focus", on_click=Shell.focus)
+    ```
+    """
     _terminal_key("terminal_focus", key)
     _sink("terminal_focus").patches.append(["send", {"key": key, "name": "focus", "data": ""}])
 

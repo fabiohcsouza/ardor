@@ -36,6 +36,19 @@ class LanguageServers:
     file there is no `on_complete`, and the editor suggests on its own.
 
     For a server that is not in the list, or with other arguments, use `LanguageServer([command, ...])`.
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+        problems: tuple[CodeDiagnostic, ...] = ()
+
+    state = Doc()
+    LSP = LanguageServers(root=".")
+
+    def editor(s):
+        yield CodeEditor(s.text, key="main", language="py", **LSP.hooks("main.py", s.text, Doc.problems))
+    LSP.app = App(state, editor)
+    ```
     """
 
     def __init__(self, *, root: str | os.PathLike[str] = ".", app: App[Any] | None = None) -> None:

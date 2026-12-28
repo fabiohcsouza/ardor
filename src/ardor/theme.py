@@ -170,7 +170,18 @@ _GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
 
 @dataclass(frozen=True, slots=True)
 class Look:
-    """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%) and animations."""
+    """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%) and animations.
+
+    ```python
+    class Settings(State):
+        look: Look = Look(mode="light")
+
+    state = Settings()
+
+    def view(s):
+        yield Appearance(s.look)
+    ```
+    """
 
     mode: Literal["light", "dark", "system"] = "system"
     base: str = "neutral"

@@ -31,7 +31,14 @@ def _check_size(size: Any) -> None:
 
 @dataclass(frozen=True, slots=True)
 class GraphNode:
-    """`Graph` node: unique `id`, `label` (the visible text), `group` (decides the color) and `size` (1 = normal)."""
+    """`Graph` node: unique `id`, `label` (the visible text), `group` (decides the color) and `size` (1 = normal).
+
+    ```python
+    def view(s):
+        pages = (GraphNode("notes", "Notes", "docs", size=2), GraphNode("blocks", "Blocks", "docs"))
+        yield Graph(pages, (("notes", "blocks"),))
+    ```
+    """
 
     id: str
     label: str

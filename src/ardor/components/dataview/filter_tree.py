@@ -93,7 +93,17 @@ def _read(data: Any, by_name: dict[str, DataField], depth: int, count: list[int]
 def filters_from_wire(data: Any, by_name: dict[str, DataField]) -> FilterGroup:
     """The `{"mode": "and", "items": [{"field", "op", "value"}, {group}...]}` a page or a file holds, as a
     `FilterGroup`. `ValueError` for an unknown field, a condition the field cannot take, a value of the wrong type,
-    or a tree deeper than `MAX_FILTER_DEPTH` or larger than `MAX_FILTERS`."""
+    or a tree deeper than `MAX_FILTER_DEPTH` or larger than `MAX_FILTERS`.
+
+    ```python
+    fields = {"status": DataField("status", type="select", options=("To do", "Done"))}
+    wire = {"mode": "and", "items": [{"field": "status", "op": "any_of", "value": ["Done"]}]}
+    group = filters_from_wire(wire, fields)
+
+    def view(s):
+        yield Text(f"{len(group.items)} rules")
+    ```
+    """
     node = _read(data, by_name, 1, [0])
     if not isinstance(node, FilterGroup):
         raise ValueError("the filters are a group: {mode, items}")
@@ -107,7 +117,16 @@ def _wire_value(value: Any) -> Any:
 
 
 def filters_to_wire(group: FilterGroup) -> dict[str, Any]:
-    """A `FilterGroup` as plain dicts and lists (dates as ISO text), the form `filters_from_wire` reads."""
+    """A `FilterGroup` as plain dicts and lists (dates as ISO text), the form `filters_from_wire` reads.
+
+    ```python
+    group = FilterGroup((DataFilter("status", "any_of", ("Done",)),))
+    wire = filters_to_wire(group)
+
+    def view(s):
+        yield Text(str(wire["items"][0]["op"]))
+    ```
+    """
     items = [
         filters_to_wire(i)
         if isinstance(i, FilterGroup)

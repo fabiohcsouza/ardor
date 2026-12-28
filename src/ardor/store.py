@@ -50,6 +50,14 @@ class Prefs:
     `store` may also be a `pathlib.Path`: the folder itself, used as given (it must not be a file).
     `app.data` is a second `Prefs` for bigger app data (results, series), kept in `data.json` with a cap of
     `DATA_MAX_BYTES` (16 MiB); it never holds the theme or the locale.
+
+    ```python
+    prefs = Prefs()
+    prefs.set("sidebar", False)
+
+    def view(s):
+        yield Text(f"Sidebar: {prefs.get('sidebar', True)}")
+    ```
     """
 
     def __init__(

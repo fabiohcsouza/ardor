@@ -96,7 +96,20 @@ def _text(value: Any, what: str, limit: int, who: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class PdfSelectionPage:
-    """The part of a selection on one page: the `page` (from 1) and its `rects`, in the units of `PdfSelection`."""
+    """The part of a selection on one page: the `page` (from 1) and its `rects`, in the units of `PdfSelection`.
+
+    ```python
+    class Reader(State):
+        def selected(self, selection: PdfSelection):
+            for page in selection.pages:
+                toast(f"Page {page.page}: {len(page.rects)} rects")
+
+    state = Reader()
+
+    def view(s):
+        yield PdfView("https://example.com/report.pdf", on_select=Reader.selected, key="doc")
+    ```
+    """
 
     page: int
     rects: Rects = ()
@@ -112,7 +125,21 @@ class PdfSelection:
     `SELECTED_MAX` characters) and its `rects` on that page: `(x, y, width, height)` in points (1/72 inch), origin at
     the top left of the page as displayed, whatever the zoom. A selection that spans pages lists each one drawn in
     `pages` (`PdfSelectionPage(page, rects)`, in order, up to `SELECTION_PAGES_MAX`); `page` and `rects` are those of
-    the first."""
+    the first.
+
+    ```python
+    class Reader(State):
+        picked: str = ""
+
+        def selected(self, selection: PdfSelection):
+            self.picked = selection.text
+
+    state = Reader()
+
+    def view(s):
+        yield PdfView("https://example.com/report.pdf", on_select=Reader.selected, key="doc")
+    ```
+    """
 
     page: int
     text: str
@@ -133,7 +160,15 @@ class PdfSelection:
 @dataclass(frozen=True, slots=True)
 class PdfHighlight:
     """A mark over the page: `id` names it (`on_highlight` gets it), `rects` are in the units of `PdfSelection`,
-    `color` is one of `COLORS` or `#rrggbb`, `note` is a short text shown as a hint over the mark."""
+    `color` is one of `COLORS` or `#rrggbb`, `note` is a short text shown as a hint over the mark.
+
+    ```python
+    highlight = PdfHighlight("h1", 1, [(72.0, 72.0, 120.0, 14.0)], color="yellow", note="Key point")
+
+    def view(s):
+        yield PdfView("https://example.com/report.pdf", highlights=[highlight], key="doc")
+    ```
+    """
 
     id: str
     page: int
@@ -242,7 +277,18 @@ def _page_key(key: Any) -> str | int:
 
 def pdf_goto(key: str | int, page: int, rect: Sequence[float] | None = None) -> None:
     """Scroll the `PdfView(key=...)` to `page` (from 1), or, with `rect` (`(x, y, width, height)` in points, like
-    `PdfHighlight.rects`), to put that part in view. Straight to the page, no `State`: only works inside a handler."""
+    `PdfHighlight.rects`), to put that part in view. Straight to the page, no `State`: only works inside a handler.
+
+    ```python
+    class Reader(State):
+        def go_cover(self):
+            pdf_goto("doc", 1)
+
+    def view(s):
+        yield PdfView("https://example.com/report.pdf", key="doc")
+        yield Button("Cover", on_click=Reader.go_cover)
+    ```
+    """
     data: dict[str, Any] = {"page": _page_number(page, "pdf_goto")}
     if rect is not None:
         data["rect"] = _rect(rect, "pdf_goto")
@@ -252,7 +298,18 @@ def pdf_goto(key: str | int, page: int, rect: Sequence[float] | None = None) -> 
 def pdf_find(key: str | int, text: str) -> None:
     """Find `text` in the `PdfView(key=...)` (case does not matter): go to the next match after the last one found
     (the first from the top, and again from the top after the last) and mark it. A text that is not found marks
-    nothing. Like `pdf_goto`, it works inside a handler."""
+    nothing. Like `pdf_goto`, it works inside a handler.
+
+    ```python
+    class Reader(State):
+        def find_next(self):
+            pdf_find("doc", "invoice")
+
+    def view(s):
+        yield PdfView("https://example.com/report.pdf", key="doc")
+        yield Button("Find", on_click=Reader.find_next)
+    ```
+    """
     if not isinstance(text, str) or not 0 < len(text) <= SEARCH_MAX:
         raise ValueError(f"pdf_find: text must be 1 to {SEARCH_MAX} characters")
     send(_page_key(key), "find", {"text": text})

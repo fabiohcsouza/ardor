@@ -32,6 +32,13 @@ def backlinks(documents: Mapping[str, tuple[Block, ...]], page_id: str) -> tuple
     """The pages that link to `page_id` as `(source_id, snippet)`, in the order of `documents`; one entry per page.
 
     The snippet is the text of the first block that holds the link, with its marks stripped, up to `MAX_SNIPPET`.
+
+    ```python
+    def view(s):
+        pages = {"trip": (Block("t1", "paragraph", "See [[packing]] before you go."),)}
+        for source, snippet in backlinks(pages, "packing"):
+            yield Item(title=source, description=snippet)
+    ```
     """
     _page_ids(documents)
     out = []
@@ -54,7 +61,14 @@ def link_graph(
 ) -> tuple[tuple[GraphNode, ...], tuple[tuple[str, str], ...]]:
     """`(nodes, edges)` for `Graph`: a node per page (its first heading is the label; the more pages link to it, the
     bigger it is) and an edge per pair of pages that link to each other or one way. Links to unknown pages and to
-    the page itself are left out."""
+    the page itself are left out.
+
+    ```python
+    def view(s):
+        nodes, edges = link_graph(s.pages)
+        yield Graph(nodes, edges)
+    ```
+    """
     _page_ids(documents)
     pairs: dict[frozenset[str], tuple[str, str]] = {}
     inbound = dict.fromkeys(documents, 0)

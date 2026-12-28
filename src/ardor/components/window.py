@@ -30,9 +30,9 @@ class TitleBar(Node):
     """The bar at the top of a frameless window: title, drag area, children on the right, and the
     minimize, maximize/restore and close buttons. Double-clicking the title maximizes or restores.
 
-    ```python
-    App(Notes(), view, frameless=True)
+    In an app made with `App(..., frameless=True)`:
 
+    ```python
     def view(s):
         with Column(gap=0):
             with TitleBar():          # no title: uses the window title

@@ -89,7 +89,18 @@ class DataFilter:
 
 @dataclass(frozen=True, slots=True)
 class FilterGroup:
-    """Conditions and other groups joined with `mode`: `"and"` (all hold) or `"or"` (at least one holds)."""
+    """Conditions and other groups joined with `mode`: `"and"` (all hold) or `"or"` (at least one holds).
+
+    ```python
+    group = FilterGroup(
+        (DataFilter("done", "unchecked"), DataFilter("title", "contains", "ship")),
+        mode="or",
+    )
+
+    def view(s):
+        yield Text(f"{len(group.items)} filters ({group.mode})")
+    ```
+    """
 
     items: tuple[DataFilter | FilterGroup, ...] = ()
     mode: Mode = "and"
@@ -109,6 +120,16 @@ class DataQuery:
     a field name alone is ascending, and the first `DataQuery` form, `sort="due", desc=True`, still works (`desc`
     reads as `False` once it is turned into keys). `group` is the field of the board and list views (empty: the
     view's own `group_by`). Keep it in the state and hand it to `DataView(query=...)`.
+
+    ```python
+    fields = [DataField("title"), DataField("done", type="checkbox")]
+    recs = read_records([{"id": 1, "title": "Ship", "done": False}], fields)
+    query = DataQuery(search="ship", filters=(DataFilter("done", "unchecked"),), sort="title")
+    found = apply_query(recs, fields, query)
+
+    def view(s):
+        yield Text(str(len(found)))
+    ```
     """
 
     search: str = ""
@@ -237,7 +258,17 @@ def group_records(
     records: Sequence[Record], field: DataField, *, always: bool = False
 ) -> list[tuple[Any, str, list[Record]]]:
     """`(value, label, records)` per option of the field, in its order, then the records with no value (`None`):
-    that group only when it has records, or always with `always=True` (a board needs it to clear a value)."""
+    that group only when it has records, or always with `always=True` (a board needs it to clear a value).
+
+    ```python
+    field = DataField("status", type="select", options=("To do", "Done"))
+    recs = read_records([{"id": 1, "status": "Done"}], [field])
+
+    def view(s):
+        for value, label, rows in group_records(recs, field):
+            yield Text(f"{label}: {len(rows)}")
+    ```
+    """
     groups = [
         (value, label, [r for r in records if r.values.get(field.name) == value]) for value, label in field.choices()
     ]

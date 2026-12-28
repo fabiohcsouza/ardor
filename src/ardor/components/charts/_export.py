@@ -65,7 +65,19 @@ def _hex(color: str, under: tuple[float, ...] = (1.0, 1.0, 1.0)) -> tuple[str, t
 
 def chart_svg(chart: Node, *, theme: str = "light") -> str:
     """The chart as a standalone SVG document: the theme colours (`theme` "light" or "dark") are written in as hex,
-    so it opens anywhere, with no CSS or script. Raises `ValueError` for a node that is not a chart."""
+    so it opens anywhere, with no CSS or script. Raises `ValueError` for a node that is not a chart.
+
+    ```python
+    from pathlib import Path
+
+    def save(s):
+        Path("pie.svg").write_text(chart_svg(PieChart({"Apples": 3, "Pears": 5}), theme="dark"), encoding="utf-8")
+
+    def view(s):
+        yield PieChart({"Apples": 3, "Pears": 5}, key="pie")
+        yield Button("Download", on_click=save)
+    ```
+    """
     tokens = THEMES.get(theme)
     if tokens is None:
         raise ValueError(f"chart_svg: theme must be 'light' or 'dark', got {theme!r}")
@@ -94,7 +106,17 @@ def export_chart(
 ) -> None:
     """Saves the chart with this `key=` as a PNG (or, with `format="svg"`, the `chart_svg` text), in any mode: native
     mode asks where to save it, `--web` downloads `name`. `scale` is pixels per drawing unit (the viewBox is 480
-    wide); `theme` is "light" or "dark", by default the app's (light for "system"). Call it from a handler."""
+    wide); `theme` is "light" or "dark", by default the app's (light for "system"). Call it from a handler.
+
+    ```python
+    def save_png(s):
+        export_chart("pie", name="pie.png")
+
+    def view(s):
+        yield PieChart({"Apples": 3, "Pears": 5}, key="pie")
+        yield Button("Save as PNG", on_click=save_png)
+    ```
+    """
     check_export(name, scale, format)
     if theme not in (None, *THEMES):
         raise ValueError(f"export_chart: theme must be 'light' or 'dark', got {theme!r}")

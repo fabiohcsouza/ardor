@@ -52,6 +52,12 @@ def search_snippets(text: str, query: str, *, radius: int = 60, limit: int = 3) 
 
     Each piece has up to `radius` characters on each side of a match; matches close to each other share one piece;
     a cut edge shows `…`. No query word in `text` gives `()`.
+
+    ```python
+    def view(s):
+        for snippet in search_snippets(s.notes.value, "sea hat"):
+            yield Text(snippet)
+    ```
     """
     if radius < 0 or limit < 1:
         raise ValueError("search_snippets: radius is 0 or more and limit is 1 or more")
@@ -95,6 +101,11 @@ def search_documents(
 
     The title is `titles[page_id]` or the page's first heading (the id when it has none). Ranking: pages whose title
     matches first, then the more matches in the text, then the order of `documents`. Up to `MAX_RESULTS` pages.
+
+    ```python
+    def view(s):
+        yield SearchResults(search_documents(s.pages, s.query.value), s.query.value)
+    ```
     """
     pattern = _pattern(query)
     if not pattern:
@@ -127,6 +138,12 @@ def text_stats(content: str | Iterable[Block]) -> tuple[int, int, int]:
 
     Characters are those of the text without line breaks; minutes is the reading time at `WORDS_PER_MINUTE`, rounded
     up, and 0 when there are no words.
+
+    ```python
+    def view(s):
+        words, characters, minutes = text_stats(s.doc)
+        yield Text(f"{words} words, {characters} characters, {minutes} min read", muted=True)
+    ```
     """
     text = content if isinstance(content, str) else "\n".join(block_text(b) for b in ordered(tuple(content)))
     words = len(text.split())

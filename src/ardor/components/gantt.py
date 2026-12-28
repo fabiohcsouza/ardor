@@ -44,7 +44,17 @@ def _check_span(start: date, end: date, what: str) -> None:
 @dataclass(frozen=True, slots=True)
 class GanttTask:
     """`Gantt` task: unique `id`, `title`, first and last day (`end` included). `progress` is 0 to 100, `color` a
-    `#rrggbb`, `group` the section it lists under and `depends` the ids of tasks that must finish first."""
+    `#rrggbb`, `group` the section it lists under and `depends` the ids of tasks that must finish first.
+
+    ```python
+    from datetime import date
+
+    def view(s):
+        draft = GanttTask("draft", "Draft the post", date(2026, 3, 2), date(2026, 3, 5), 60, group="Writing")
+        review = GanttTask("review", "Review", date(2026, 3, 6), date(2026, 3, 9), depends=("draft",))
+        yield Gantt((draft, review))
+    ```
+    """
 
     id: str
     title: str

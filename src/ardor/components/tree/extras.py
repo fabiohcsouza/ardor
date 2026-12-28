@@ -24,7 +24,16 @@ type Choices = dict[str, dict[int | str, MenuItem]]
 class TreeMove:
     """What `Tree(on_move=...)` receives: node `id` goes under `parent` (`None` is the top level) at `index` among
     that parent's children, counted without the moved node. `index` is `None` for a drop into a lazy branch
-    (`has_children=True`) whose children are not loaded: the page cannot count them, so it means "at the end"."""
+    (`has_children=True`) whose children are not loaded: the page cannot count them, so it means "at the end".
+
+    ```python
+    def move(s, change):
+        s.files = change.apply(s.files)
+
+    def view(s):
+        yield Tree(s.files, on_move=move)
+    ```
+    """
 
     id: Any
     parent: Any

@@ -38,6 +38,14 @@ class MenuItem:
     name: its event is `item:save` (in `Tester`: `t.send("menu", "item:save")`), not the index.
     `href="https://..."` opens the address in the browser (`open_url`: http and https only), in place of `on_click`;
     with `on_click` or `to` it is an error. Not for the app `Menu` or the `Tray`.
+
+    ```python
+    def act(s, action):
+        s.last = action
+
+    def view(s):
+        yield DropdownMenu("File", items=[MenuItem("Open", act, "open", icon="folder", shortcut="Ctrl+O")])
+    ```
     """
 
     text: str
@@ -64,12 +72,26 @@ class MenuItem:
 
 @dataclass(frozen=True, slots=True)
 class MenuSeparator:
-    """Line between menu items."""
+    """Line between menu items.
+
+    ```python
+    def view(s):
+        items = [MenuItem("Rename"), MenuItem("Duplicate"), MenuSeparator(), MenuItem("Delete")]
+        yield DropdownMenu("Actions", items=items)
+    ```
+    """
 
 
 @dataclass(frozen=True, slots=True)
 class MenuLabel:
-    """Title of a group of items; in the `CommandPalette` it disappears when the search hides the whole group."""
+    """Title of a group of items; in the `CommandPalette` it disappears when the search hides the whole group.
+
+    ```python
+    def view(s):
+        items = [MenuLabel("Workspace"), MenuItem("Switch workspace"), MenuSeparator(), MenuItem("Sign out")]
+        yield DropdownMenu("Account", items=items)
+    ```
+    """
 
     text: str
 
@@ -223,7 +245,14 @@ def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") ->
 
 @dataclass(frozen=True, slots=True)
 class MenubarMenu:
-    """A `Menubar` menu: the label in the bar and the items (the same as `DropdownMenu`)."""
+    """A `Menubar` menu: the label in the bar and the items (the same as `DropdownMenu`).
+
+    ```python
+    def view(s):
+        file = MenubarMenu("File", [MenuItem("Open"), MenuItem("Save", shortcut="Ctrl+S")])
+        yield Menubar(file, MenubarMenu("Edit", [MenuItem("Undo")]))
+    ```
+    """
 
     label: str
     items: Sequence[MenuEntry] = ()
@@ -301,6 +330,15 @@ class Sheet(_Panel):
 
     `size` (`sm`, `md`, `lg`, `xl`, `full`) is the width (the height on `top`/`bottom`); `dismissable=False`
     as in `Dialog`.
+
+    ```python
+    def shown(s, open):
+        s.filters_open = open
+
+    def view(s):
+        with Sheet(open=s.filters_open, title="Filters", on_change=shown):
+            yield Switch(s.only_mine, label="Only my orders")
+    ```
     """
 
     kind = "sheet"
@@ -405,6 +443,16 @@ class DropdownMenu(Node):
 
     `side` and `align` position the menu as in `Popover` (`align="end"` for a menu in the right corner).
     `variant` and `size` are those of the trigger `Button` (`variant="ghost", size="sm"` for a toolbar).
+
+    ```python
+    def act(s, action):
+        s.last = action
+
+    def view(s):
+        items = [MenuItem("Rename", act, "rename", icon="pencil"), MenuSeparator()]
+        items.append(MenuItem("Delete", act, "delete", icon="trash", destructive=True))
+        yield DropdownMenu("Actions", items=items, align="end")
+    ```
     """
 
     kind = "dropdown-menu"
@@ -437,7 +485,18 @@ class DropdownMenu(Node):
 
 
 class ContextMenu(Node):
-    """Menu opened with the right button over the children; the items are the same as `DropdownMenu`."""
+    """Menu opened with the right button over the children; the items are the same as `DropdownMenu`.
+
+    ```python
+    def act(s, action):
+        s.last = action
+
+    def view(s):
+        menu = [MenuItem("Open", act, "open", icon="folder"), MenuItem("Rename", act, "rename", icon="pencil")]
+        with ContextMenu(items=menu):
+            yield Text("report-q4.pdf", weight="medium")
+    ```
+    """
 
     kind = "context-menu"
 

@@ -74,6 +74,13 @@ class DataField:
     view. A number a rollup or formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup
     and formula only) says how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself
     when this view has a money field of that name; an `avg` shows two decimals at most.
+
+    ```python
+    status = DataField("status", label="Status", type="select", options=("To do", "Done"))
+
+    def view(s):
+        yield Text(status.show("Done"))
+    ```
     """
 
     name: str

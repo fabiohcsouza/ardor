@@ -76,7 +76,17 @@ def records_to_csv(
     """The rows as CSV text, a header of field titles first. Relations leave as the titles of their rows, several
     options or rows joined with `MULTI_SEP`, and rollups and formulas as the values they compute. With a `view`, the
     fields it hides are left out and the rest follow its `order`. `key` is the row key field (formulas need rows read
-    like a `DataView` reads them). `safe` adds the `'` guard to text cells that start like a formula."""
+    like a `DataView` reads them). `safe` adds the `'` guard to text cells that start like a formula.
+
+    ```python
+    fields = [DataField("name"), DataField("age", type="number")]
+    rows = [{"id": 1, "name": "Ana", "age": 30}]
+    text = records_to_csv(fields, rows)
+
+    def view(s):
+        yield Text(text)
+    ```
+    """
     cols = export_fields(fields, view)
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -186,7 +196,16 @@ def csv_to_records(text: str, fields: Sequence[DataField]) -> tuple[list[dict[st
     """`(rows, problems)` from CSV text. The header names the fields (by name or title); other columns, and the
     rollups and formulas, are skipped. A row with a cell that does not fit its field is left out and one
     `(line, field, message)` is listed for each such cell; nothing raises. A file past `MAX_CSV_CHARS` or
-    `MAX_CSV_ROWS` stops with a problem on line 0 or on the line reached."""
+    `MAX_CSV_ROWS` stops with a problem on line 0 or on the line reached.
+
+    ```python
+    fields = [DataField("name"), DataField("age", type="number")]
+    rows, problems = csv_to_records("name,age\\nAna,30\\nBob,x\\n", fields)
+
+    def view(s):
+        yield Text(f"{len(rows)} rows, {len(problems)} problems")
+    ```
+    """
     if len(text) > MAX_CSV_CHARS:
         return [], [(0, "", f"the file is larger than {MAX_CSV_CHARS} characters")]
     reader = csv.reader(io.StringIO(text.removeprefix("﻿")))

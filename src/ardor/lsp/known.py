@@ -12,7 +12,14 @@ WEB = ("javascript", "typescript", "jsx", "tsx")
 
 @dataclass(frozen=True, slots=True)
 class KnownServer:
-    """A server ardor can start: `command` is its argv, `lint` marks one that only finds problems."""
+    """A server ardor can start: `command` is its argv, `lint` marks one that only finds problems.
+
+    ```python
+    def view(s):
+        for server in known_servers("python"):
+            yield Text(f"{server.name}: {' '.join(server.command)}")
+    ```
+    """
 
     name: str
     command: tuple[str, ...]
@@ -62,11 +69,25 @@ KNOWN = (
 
 
 def known_servers(language: str) -> tuple[KnownServer, ...]:
-    """Every server ardor knows for a language name (`"python"`) or a file name (`"app.py"`), installed or not."""
+    """Every server ardor knows for a language name (`"python"`) or a file name (`"app.py"`), installed or not.
+
+    ```python
+    def view(s):
+        for server in known_servers("main.py"):
+            yield Text(f"{server.name} ({'lint' if server.lint else 'lsp'})")
+    ```
+    """
     name = resolve_language(language)
     return tuple(server for server in KNOWN if name in server.languages)
 
 
 def installed_servers(language: str) -> tuple[KnownServer, ...]:
-    """The ones of `known_servers` whose program is on the PATH, the default first."""
+    """The ones of `known_servers` whose program is on the PATH, the default first.
+
+    ```python
+    def view(s):
+        for server in installed_servers("main.py"):
+            yield Text(f"{server.name}: {' '.join(server.command)}")
+    ```
+    """
     return tuple(server for server in known_servers(language) if shutil.which(server.command[0]))

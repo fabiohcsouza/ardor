@@ -12,7 +12,14 @@ from ..tree import Node
 
 
 class Marker(NamedTuple):
-    """Point on the map. `label` shows on click (popup) and as the marker tooltip."""
+    """Point on the map. `label` shows on click (popup) and as the marker tooltip.
+
+    ```python
+    def view(s):
+        stops = (Marker(40.758, -73.9855, "Times Square"), Marker(40.7829, -73.9654, "Central Park"))
+        yield Map(center=(40.77, -73.97), zoom=13, markers=stops)
+    ```
+    """
 
     lat: float
     lon: float

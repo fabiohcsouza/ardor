@@ -222,7 +222,15 @@ class ChatMessage(Node):
     confirms and the handler receives the new text, Esc cancels); `on_feedback` receives "up" or "down" and
     `feedback=` marks the current one. `ChatSources` below the text lists the sources.
     `actions_visible="hover"` (default) shows the loose actions like the ready-made ones; `"always"` keeps them
-    all showing."""
+    all showing.
+
+    ```python
+    def view(s):
+        with ChatMessage("**Done.** The draft is ready.", name="Ardor", avatar=True, on_copy=True):
+            yield ChatTool("read_file", status="done", input="notes.md", output="12 lines")
+        yield ChatMessage("Summarise my notes.", role="user")
+    ```
+    """
 
     kind = "chat-message"
 
@@ -433,7 +441,14 @@ def _clean_index(data: object, size: int) -> int:
 class ChatThinking(Node):
     """Collapsible block with the agent reasoning, inside a `ChatMessage`. `text` is Markdown; opens on its own
     with `open=True`. With `pending=True` the title is an animated "Thinking…"; otherwise "Thought for Ns"
-    (`duration` in seconds) or just "Thoughts"."""
+    (`duration` in seconds) or just "Thoughts".
+
+    ```python
+    def view(s):
+        with ChatMessage("You have 3 invoices due this week."):
+            yield ChatThinking("I will list the **open** invoices first.", duration=1.8, open=True)
+    ```
+    """
 
     kind = "chat-thinking"
 
@@ -453,7 +468,17 @@ class ChatTool(Node):
     or anything that becomes JSON).
 
     `status="waiting"` asks for approval: the block opens on the input with Allow and Deny buttons, one for each of
-    `on_approve` and `on_deny` given (handlers take no data); the app then changes the status."""
+    `on_approve` and `on_deny` given (handlers take no data); the app then changes the status.
+
+    ```python
+    def approve(s):
+        s.status = "running"
+
+    def view(s):
+        with ChatMessage("I can delete the old backups."):
+            yield ChatTool("delete_backups", status="waiting", input={"folder": "/backups"}, on_approve=approve)
+    ```
+    """
 
     kind = "chat-tool"
 
