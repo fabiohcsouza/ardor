@@ -8421,7 +8421,7 @@ UI.kind("shortcuts", {
 
 // ---------------------------------------------------------------- Appearance
 
-const LOOK_FIELDS = ["mode", "base", "accent", "radius", "scale", "motion"];
+const LOOK_FIELDS = ["mode", "base", "accent", "radius", "scale", "page_width", "motion"];
 
 function lookSection(el, title, field, options) {
   const box = UI.h("div", "ui-look-section");
@@ -8453,7 +8453,8 @@ function lookPick(el, field, value) {
   const p = el._node.p;
   const next = Object.fromEntries(LOOK_FIELDS.map((name) => [name, p[name]]));
   next[field] = value;
-  UI.emit(el._node.id, "change", next);
+  const { page_width: width, ...rest } = next;
+  UI.emit(el._node.id, "change", { ...rest, width });
 }
 
 function lookPaint(el, p) {
@@ -8495,6 +8496,7 @@ UI.kind("appearance", {
         p.scales.map((s) => [s, `${s}%`]),
       ),
     );
+    el.append(lookSection(el, t.width, "page_width", p.widths));
     const row = UI.h("label", "ui-switch-row setting");
     const text = UI.h("span", "ui-switch-text");
     text.append(UI.h("span", "ui-switch-label", t.motion), UI.h("span", "ui-switch-desc", t.motion_description));

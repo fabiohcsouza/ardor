@@ -137,12 +137,16 @@
   }
   /* radius and scale are steps of one value: a segmented control on a track */
   .ui-look-grid.radius,
-  .ui-look-grid.scale {
+  .ui-look-grid.scale,
+  .ui-look-grid.page_width {
     grid-template-columns: repeat(4, 1fr);
     gap: 0.125rem;
     padding: 0.1875rem;
     border-radius: var(--radius);
     background: var(--control-fill);
+  }
+  .ui-look-grid.page_width {
+    grid-template-columns: repeat(3, 1fr);
   }
   .ui-look-grid.radius {
     grid-template-columns: repeat(6, 1fr);
@@ -173,7 +177,7 @@
     border-color: var(--ring);
     box-shadow: var(--ring-shadow);
   }
-  .ui-look-grid:is(.radius, .scale) .ui-look-option {
+  .ui-look-grid:is(.radius, .scale, .page_width) .ui-look-option {
     justify-content: center;
   }
   .ui-look-swatch {

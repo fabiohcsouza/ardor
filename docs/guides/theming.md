@@ -45,7 +45,11 @@ a warning.
 
 ## Let the user choose
 
-`Appearance` is a panel with mode, base color, accent, radius, scale and animations. Bind it to a `Look` field.
+`Appearance` is a panel with mode, base color, accent, radius, scale, page width and animations. Bind it to a `Look` field.
+
+Page width acts on the content of every `Page`: `compact` centers it at 40rem, `default` at `--page-width` (72rem when
+the CSS of the app does not set it), and `large`, the
+start, uses the whole area.
 
 ```python
 from ardor import App, Appearance, Card, Look, State

@@ -180,3 +180,16 @@ def test_app_icon_is_kept_as_a_full_path_and_a_missing_file_is_refused(tmp_path)
     assert App(State(), lambda s: []).icon is None
     with pytest.raises(ValueError, match="icon="):
         App(State(), lambda s: [], icon=tmp_path / "nope.ico")
+
+
+def test_page_width_limits_page_content_only_when_set():
+    assert "max-width" not in look_css(Look())  # large: the whole window, as before
+    assert "(100% - 40rem)/2" in look_css(Look(width="compact"))
+    assert _clean_look({"width": "default"}) == Look(width="default")
+    with pytest.raises(ValueError, match="not in options"):
+        _clean_look({"width": "huge"})
+
+
+def test_appearance_keeps_its_own_width_prop():
+    panel = Appearance(Look(width="compact"), width="20rem")
+    assert (panel.props["width"], panel.props["page_width"]) == ("20rem", "compact")

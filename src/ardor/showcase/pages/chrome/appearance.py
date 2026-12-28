@@ -21,6 +21,7 @@ def appearance_labels(s):
             type(s).look,
             heading=False,
             labels={"mode": "Mode", "base": "Base color", "accent": "Accent", "radius": "Radius", "scale": "Scale"}
+            | {"width": "Page width", "compact": "Compact", "large": "Large"}
             | {"light": "Light", "dark": "Dark", "system": "System", "default": "Default", "motion": "Animations"}
             | {"motion_description": "Off, changes instantly."},
         ),
@@ -33,7 +34,8 @@ def appearance_labels(s):
 def appearance(s):
     yield page(
         "Appearance",
-        "The appearance panel: mode, base color, accent, radius, scale and animations. Binds to a `Look` field.",
+        "The appearance panel: mode, base color, accent, radius, scale, page width and animations. "
+        "Binds to a `Look` field.",
         demo(
             appearance_basic,
             "Default",
@@ -52,9 +54,9 @@ def appearance(s):
             "on_change": "Handler that receives the new `Look`; replaces the automatic write.",
             "labels": (
                 "Partial dict that replaces the panel texts. Keys: `title`, `description`, `mode`, `base`, `accent`, "
-                "`radius`, `scale`, `motion`, `motion_description`, `default`, `light`, `dark`, `system` and the name "
-                "each accent (`blue`, `violet`, `pink`, `red`, `orange`, `yellow`, `green`). An unknown key or a "
-                "non-text value raises `ValueError`."
+                "`radius`, `scale`, `width`, `compact`, `large`, `motion`, `motion_description`, `default`, `light`, "
+                "`dark`, `system` and the name of each accent (`blue`, `violet`, `pink`, `red`, `orange`, `yellow`, "
+                "`green`). An unknown key or a non-text value raises `ValueError`."
             ),
             "heading": "`False` removes the title and description.",
         },
