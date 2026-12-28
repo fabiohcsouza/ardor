@@ -12,6 +12,10 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
   after a resize. Closing keeps the content and state; Esc closes when the focus is inside and returns it to what
   opened the panel. On a narrow window it becomes a full sheet. New label: `overlay.move_panel`.
 
+### Fixed
+
+- Web mode on Windows: a refused request gets its answer (403) instead of a dropped connection.
+
 ## 0.0.70 (2026-12-27)
 
 ### Added
