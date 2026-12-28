@@ -68,6 +68,13 @@ class FlowNode:
     `kind` (`trigger`, `action`, `condition`, `output`) gives the accent color; `icon` is a Lucide name (the
     default comes from `kind`). `inputs` and `outputs` name the ports (up to 8 each). `status` (`running`,
     `success`, `error` or `None`) sets the ring and the state icon.
+
+    ```python
+    def view(s):
+        start = FlowNode("order", "New order", 0, 0, kind="trigger")
+        send = FlowNode("receipt", "Send the receipt", 240, 0, status="success")
+        yield FlowEditor((start, send), (FlowEdge("e1", "order", "receipt"),))
+    ```
     """
 
     id: str
@@ -116,7 +123,14 @@ class FlowNode:
 
 @dataclass(frozen=True, slots=True)
 class FlowEdge:
-    """`FlowEditor` wire: from port `source_port` of node `source` to port `target_port` of node `target`."""
+    """`FlowEditor` wire: from port `source_port` of node `source` to port `target_port` of node `target`.
+
+    ```python
+    def view(s):
+        nodes = (FlowNode("a", "New order", 0, 0), FlowNode("b", "Send receipt", 240, 0))
+        yield FlowEditor(nodes, (FlowEdge("e1", "a", "b", label="paid"),))
+    ```
+    """
 
     id: str
     source: str
@@ -138,7 +152,16 @@ class FlowEdge:
 
 @dataclass(frozen=True, slots=True)
 class FlowChange:
-    """What `on_change` receives: all nodes and wires as they ended up on the page, already validated."""
+    """What `on_change` receives: all nodes and wires as they ended up on the page, already validated.
+
+    ```python
+    def changed(s, change):
+        s.nodes, s.edges = change.nodes, change.edges
+
+    def view(s):
+        yield FlowEditor(s.nodes, s.edges, on_change=changed)
+    ```
+    """
 
     nodes: tuple[FlowNode, ...]
     edges: tuple[FlowEdge, ...]
@@ -192,7 +215,14 @@ def _check_flow(nodes: Sequence[FlowNode], edges: Sequence[FlowEdge]) -> dict[st
 
 def auto_layout(nodes: Iterable[FlowNode], edges: Iterable[FlowEdge]) -> tuple[FlowNode, ...]:
     """The nodes in layers from left to right (topological order); each node sits one layer after the
-    deepest of its predecessors. Does not touch the originals."""
+    deepest of its predecessors. Does not touch the originals.
+
+    ```python
+    def view(s):
+        nodes = (FlowNode("a", "New order", 0, 0, kind="trigger"), FlowNode("b", "Send receipt", 0, 0))
+        yield FlowEditor(auto_layout(nodes, (FlowEdge("e1", "a", "b"),)))
+    ```
+    """
     items, links = tuple(nodes), tuple(edges)
     by_id = _check_flow(items, links)
     layer = dict.fromkeys(by_id, 0)

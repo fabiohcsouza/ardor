@@ -54,7 +54,18 @@ class ButtonGroup(Node):
 
 
 class InputGroupAddon(Node):
-    """`InputGroup` addon, at the start or end of the field (`InputGroup` mounts this node itself)."""
+    """`InputGroup` addon, at the start or end of the field (`InputGroup` mounts this node itself).
+
+    ```python
+    def view(s):
+        yield InputGroup(
+            s.site,
+            start=InputGroupAddon("https://"),
+            end=InputGroupAddon(".example.com", align="end"),
+            label="Site address",
+        )
+    ```
+    """
 
     kind = "input-group-addon"
 
@@ -124,7 +135,16 @@ class InputGroup(Node):
 
 
 class ItemGroup(Node):
-    """List of `Item`. A `Separator()` between them becomes the list divider."""
+    """List of `Item`. A `Separator()` between them becomes the list divider.
+
+    ```python
+    def view(s):
+        with ItemGroup():
+            yield Item(title="README.md", description="Changed 2 hours ago", icon="file")
+            yield Separator()
+            yield Item(title="main.py", description="Changed yesterday", icon="file")
+    ```
+    """
 
     kind = "item-group"
 

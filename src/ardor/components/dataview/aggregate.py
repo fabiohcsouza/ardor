@@ -22,7 +22,18 @@ PICKS = ("select", "multiselect", "relation")
 
 class Category(NamedTuple):
     """One category: `key` is the value rows have (the first day of a date bucket, an option, a row key, `None` for
-    no value) and `label` the text to show."""
+    no value) and `label` the text to show.
+
+    ```python
+    fields = [DataField("status", type="select", options=("To do", "Done")), DataField("amount", type="number")]
+    recs = read_records([{"id": 1, "status": "Done", "amount": 2}], fields)
+    result = aggregate_records(recs, fields, x="status", y="amount", agg="sum")
+
+    def view(s):
+        for category in result.x:
+            yield Text(f"{category.key}: {category.label}")
+    ```
+    """
 
     key: Any
     label: str
@@ -30,7 +41,17 @@ class Category(NamedTuple):
 
 class Aggregation(NamedTuple):
     """The result: the `x` categories, the `series` (one empty `Category` when there is no series field) and `values`,
-    one tuple of numbers per series, one number per category."""
+    one tuple of numbers per series, one number per category.
+
+    ```python
+    fields = [DataField("status", type="select", options=("To do", "Done")), DataField("amount", type="number")]
+    recs = read_records([{"id": 1, "status": "Done", "amount": 2}], fields)
+    result = aggregate_records(recs, fields, x="status", y="amount", agg="sum")
+
+    def view(s):
+        yield Text(f"{result.x[0].label}: {result.values[0][0]}")
+    ```
+    """
 
     x: tuple[Category, ...]
     series: tuple[Category, ...]
@@ -179,6 +200,19 @@ def aggregate_records(
     by `bucket` (`day`, `week`, `month` or `year`), with the buckets between the first and the last all present;
     `week_start` is the weekday a week begins on (0 Monday ... 6 Sunday).
     `ValueError` for a name that is not a field, a `y` that is not a number field, or an unknown `agg` or `bucket`.
+
+    ```python
+    from datetime import date
+
+    fields = [DataField("month", type="date"), DataField("amount", type="number")]
+    rows = [{"id": 1, "month": date(2026, 1, 15), "amount": 10}]
+    rows.append({"id": 2, "month": date(2026, 1, 20), "amount": 5})
+    recs = read_records(rows, fields)
+    result = aggregate_records(recs, fields, x="month", y="amount", agg="sum")
+
+    def view(s):
+        yield Text(f"{result.x[0].label}: {result.values[0][0]}")
+    ```
     """
     by_name = dict(fields) if isinstance(fields, Mapping) else check_fields(fields)
     _check_request(by_name, x, y, agg, series, bucket)

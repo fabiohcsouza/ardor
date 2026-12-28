@@ -25,7 +25,17 @@ MAX_EVENTS = 5000  # events one calendar holds
 class CalendarEvent:
     """An `EventCalendar` event. `id` is unique text; `start` (and `end`, optional) are `datetime.date` for an
     all-day event or `datetime.datetime` for one with a time. An event with an `end` shows on every day up to it.
-    `color` is a `Badge` tone (`success`, `warning`...)."""
+    `color` is a `Badge` tone (`success`, `warning`...).
+
+    ```python
+    from datetime import date, datetime
+
+    def view(s):
+        sprint = CalendarEvent("sprint", "Sprint 24", date(2026, 3, 2), date(2026, 3, 13), color="info")
+        demo = CalendarEvent("demo", "Demo at 15:00", datetime(2026, 3, 20, 15, 0), color="success")
+        yield EventCalendar((sprint, demo))
+    ```
+    """
 
     id: str
     title: str
@@ -62,7 +72,16 @@ class CalendarEvent:
 
 class EventMove(NamedTuple):
     """What `on_move` receives: the `event` (as in the data) and its new `start`, already on the day the person
-    chose (a timed event keeps its time). `apply(events)` returns the events with it moved, its `end` shifted too."""
+    chose (a timed event keeps its time). `apply(events)` returns the events with it moved, its `end` shifted too.
+
+    ```python
+    def moved(s, move):
+        s.events = move.apply(s.events)
+
+    def view(s):
+        yield EventCalendar(s.events, on_move=moved)
+    ```
+    """
 
     event: CalendarEvent
     start: When

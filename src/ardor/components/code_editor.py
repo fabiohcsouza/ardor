@@ -110,7 +110,21 @@ def clean_code(data: Any) -> str:
 
 @dataclass(frozen=True, slots=True)
 class CodePosition:
-    """A place in the text: `line` and `column` count from 1."""
+    """A place in the text: `line` and `column` count from 1.
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+
+        def hover(self, position: CodePosition) -> str | None:
+            return f"Line {position.line}, column {position.column}"
+
+    state = Doc()
+
+    def view(s):
+        yield CodeEditor(s.text, key="main", language="py", on_hover=Doc.hover)
+    ```
+    """
 
     line: int
     column: int = 1
@@ -122,7 +136,21 @@ class CodePosition:
 
 @dataclass(frozen=True, slots=True)
 class CodeLocation:
-    """Where `on_definition` sends the caret: `line` and `column` count from 1."""
+    """Where `on_definition` sends the caret: `line` and `column` count from 1.
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+
+        def definition(self, position: CodePosition) -> CodeLocation | None:
+            return CodeLocation(line=1, column=1) if position.line == 2 else None
+
+    state = Doc()
+
+    def view(s):
+        yield CodeEditor(s.text, key="main", language="py", on_definition=Doc.definition)
+    ```
+    """
 
     line: int
     column: int = 1
@@ -136,7 +164,21 @@ class CodeLocation:
 class CodeCursor:
     """What `on_cursor` gets: the caret (`line`, `column` from 1), the selection as character offsets in the text
     (`selection_start` <= `selection_end`, equal when nothing is selected) and the selected text (cut to
-    `SELECTED_MAX` characters)."""
+    `SELECTED_MAX` characters).
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+
+        def moved(self, cursor: CodeCursor) -> None:
+            toast(f"Caret at {cursor.line}:{cursor.column}")
+
+    state = Doc()
+
+    def view(s):
+        yield CodeEditor(s.text, key="main", on_cursor=Doc.moved)
+    ```
+    """
 
     line: int
     column: int
@@ -148,7 +190,21 @@ class CodeCursor:
 @dataclass(frozen=True, slots=True)
 class CodeCompletion:
     """One suggestion of `on_complete`: `label` is shown and, without `insert`, typed; `detail` is a short note on
-    the right; `kind` is one of `KINDS` and picks the icon."""
+    the right; `kind` is one of `KINDS` and picks the icon.
+
+    ```python
+    class Doc(State):
+        text: str = "pri"
+
+        def complete(self, position: CodePosition, prefix: str) -> list[CodeCompletion]:
+            return [CodeCompletion("print", detail="builtin", kind="function")]
+
+    state = Doc()
+
+    def view(s):
+        yield CodeEditor(s.text, key="main", language="py", on_complete=Doc.complete)
+    ```
+    """
 
     label: str
     detail: str | None = None
@@ -170,7 +226,21 @@ class CodeCompletion:
 class CodeDiagnostic:
     """A problem to mark in the text: a squiggle from (`line`, `column`) to (`end_line`, `end_column`) (without an
     end, up to the end of the line), a gutter marker and a tooltip with `message`. `severity` is one of
-    `SEVERITIES`. Lines and columns count from 1."""
+    `SEVERITIES`. Lines and columns count from 1.
+
+    ```python
+    class Doc(State):
+        text: str = "x = 1"
+        problems: tuple[CodeDiagnostic, ...] = (
+            CodeDiagnostic(1, 1, message="unused name", severity="warning"),
+        )
+
+    state = Doc()
+
+    def view(s):
+        yield CodeEditor(s.text, language="py", diagnostics=s.problems)
+    ```
+    """
 
     line: int
     column: int = 1
@@ -292,7 +362,18 @@ def _page_key(key: Any) -> str | int:
 
 def code_goto(key: str | int, line: int, column: int = 1) -> None:
     """Move the caret of the `CodeEditor(key=...)` to `line`, `column` (from 1; past the end goes to the end),
-    scroll it into view and focus the editor. Straight to the page, no `State`: only works inside a handler."""
+    scroll it into view and focus the editor. Straight to the page, no `State`: only works inside a handler.
+
+    ```python
+    class Doc(State):
+        def jump(self):
+            code_goto("main", 1, 1)
+
+    def view(s):
+        yield CodeEditor("x = 1", key="main", language="py")
+        yield Button("Top", on_click=Doc.jump)
+    ```
+    """
     send(
         _page_key(key),
         "goto",
@@ -305,7 +386,18 @@ def code_goto(key: str | int, line: int, column: int = 1) -> None:
 
 def code_select(key: str | int, start_line: int, start_col: int, end_line: int, end_col: int) -> None:
     """Select from (`start_line`, `start_col`) to (`end_line`, `end_col`) in the `CodeEditor(key=...)`, scroll to
-    it and focus the editor."""
+    it and focus the editor.
+
+    ```python
+    class Doc(State):
+        def pick_line(self):
+            code_select("main", 1, 1, 1, 5)
+
+    def view(s):
+        yield CodeEditor("x = 1", key="main", language="py")
+        yield Button("Select", on_click=Doc.pick_line)
+    ```
+    """
     values = (start_line, start_col, end_line, end_col)
     names = ("start_line", "start_col", "end_line", "end_col")
     data = {n: _int_from(v, n, 1, LINE_MAX, "code_select") for n, v in zip(names, values, strict=True)}
@@ -313,7 +405,18 @@ def code_select(key: str | int, start_line: int, start_col: int, end_line: int, 
 
 
 def code_focus(key: str | int) -> None:
-    """Give the keyboard focus to the `CodeEditor(key=...)`."""
+    """Give the keyboard focus to the `CodeEditor(key=...)`.
+
+    ```python
+    class Doc(State):
+        def focus_editor(self):
+            code_focus("main")
+
+    def view(s):
+        yield CodeEditor("x = 1", key="main", language="py")
+        yield Button("Edit", on_click=Doc.focus_editor)
+    ```
+    """
     send(_page_key(key), "focus")
 
 

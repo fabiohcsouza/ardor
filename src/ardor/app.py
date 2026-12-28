@@ -102,7 +102,7 @@ class JsComponent(Node):
     })
     ```
 
-    ```python
+    ```py
     yield Gauge(key="cpu")          # in the view
     send("cpu", "to", 80)           # in a handler: no State change, no tree diff
     ```
@@ -147,6 +147,18 @@ class App[S: State]:
     plain name: no path separators, not made of dots; a `pathlib.Path` is the folder itself, used as given.
     `app.data` is the same for bigger app data (results, series) in `data.json`, up to 16 MiB; it has no theme or
     locale. With `store=None` (the default) nothing is written and `app.prefs` and `app.data` only live in memory.
+
+    ```python
+    class Dash(State):
+        dark: bool = False
+
+    state = Dash()
+
+    def view(s):
+        yield Switch(Dash.dark)
+
+    App(state, view, title="Dash", theme="dark")
+    ```
     """
 
     def __init__(

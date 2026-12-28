@@ -193,7 +193,17 @@ def _created(handler: Handler, key: Any) -> Handler:
 def block_goto(key: str | int, block_id: str) -> None:
     """Scroll the `BlockEditor(key=...)` to the block `block_id` and focus it. It leaves a focus root that hides the
     block and opens the toggles above it. An id the document does not hold does nothing. Straight to the page, no
-    `State`: only works inside a handler."""
+    `State`: only works inside a handler.
+
+    ```python
+    def jump(s):
+        block_goto("doc", "summary")
+
+    def view(s):
+        yield Button("Go to the summary", on_click=jump)
+        yield BlockEditor(s.doc, key="doc")
+    ```
+    """
     if not isinstance(block_id, str) or not 0 < len(block_id) <= MAX_ID:
         raise ValueError(f"block_goto: block_id must be a text of 1 to {MAX_ID} characters, got {block_id!r}")
     send(key, "goto", block_id)

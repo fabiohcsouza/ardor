@@ -187,6 +187,21 @@ class Diff(Node):
 
     Texts above `MAX_INTRALINE_CHARS` do not get the changed-span mark inside the line. When only the line
     endings changed (CRLF and LF, or the break at end of file), the header says so.
+
+    ```python
+    def accept(s, hunk):
+        s.resolved = {**s.resolved, hunk.index: "accepted"}
+
+    def view(s):
+        yield Diff(
+            "def add(a, b):\\n    return a + b\\n",
+            "def add(a, b):\\n    return a - b\\n",
+            language="python",
+            filename="calc.py",
+            on_accept=accept,
+            resolved=s.resolved,
+        )
+    ```
     """
 
     kind = "diff"

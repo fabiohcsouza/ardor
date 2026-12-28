@@ -89,7 +89,18 @@ class ThemeToggle(Node):
 
 
 class SearchButton(Node):
-    """Fake header search field, with the shortcut as chips. Without `on_click`, opens the mounted `CommandPalette`."""
+    """Fake header search field, with the shortcut as chips. Without `on_click`, opens the mounted `CommandPalette`.
+
+    ```python
+    def open_palette(s):
+        s.palette_open = True
+
+    def view(s):
+        with Header(title="Orders"):
+            yield SearchButton("Search orders...", on_click=open_palette, value=True, shortcut="ctrl+j")
+        yield CommandPalette(open=s.palette_open)
+    ```
+    """
 
     kind = "search-button"
 
@@ -110,7 +121,16 @@ class SearchButton(Node):
 
 class Fab(Node):
     """Round floating button in the bottom-right corner. `label` is the name read by the screen reader and the
-    tooltip."""
+    tooltip.
+
+    ```python
+    def new_item(s):
+        s.items = (*s.items, "New item")
+
+    def view(s):
+        yield Fab("plus", "New item", on_click=new_item)
+    ```
+    """
 
     kind = "fab"
 

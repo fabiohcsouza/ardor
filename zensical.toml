@@ -19,6 +19,9 @@ exclude_docs = """
 !/examples/*.md
 !/changelog.md
 !/about.md
+# the navigation files of the two generated folders are not pages
+/components/SUMMARY.md
+/reference/SUMMARY.md
 """
 
 nav = [
@@ -111,3 +114,5 @@ show_source = false
 show_root_heading = true
 heading_level = 3
 signature_crossrefs = true
+show_signature_annotations = true
+separate_signature = true

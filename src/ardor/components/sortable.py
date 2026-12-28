@@ -26,7 +26,18 @@ def _take(lists: Mapping[Any, Iterable[Any]], key: Key) -> dict[Any, tuple[Any, 
 
 class SortMove(NamedTuple):
     """What `Sortable(on_move=...)` receives: item `key` goes `before` or `after` the item `target`, or `into` the
-    container `target`, which is empty. `key, target, place = move` also works."""
+    container `target`, which is empty. `key, target, place = move` also works.
+
+    ```python
+    def move(s, change):
+        s.tasks = change.apply(s.tasks)
+
+    def view(s):
+        with Sortable(key="todo", on_move=move, label="To do"):
+            for task in s.tasks["todo"]:
+                yield Item(task, key=task)
+    ```
+    """
 
     key: Key
     target: Key

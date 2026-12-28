@@ -32,7 +32,13 @@ _BLOCKED_TAGS = frozenset({"script", "iframe", "object", "embed", "base", "meta"
 
 
 class raw(str):  # noqa: N801  lowercase on purpose: reads like a function
-    """Mark a text as trusted HTML. It is the only way to skip escaping; use sparingly."""
+    """Mark a text as trusted HTML. It is the only way to skip escaping; use sparingly.
+
+    ```python
+    def view(s):
+        yield Html(t"<p>{raw('<b>trusted</b>')}</p>")
+    ```
+    """
 
     __slots__ = ()
 
@@ -139,7 +145,8 @@ class Html(Node):
     """A piece of HTML written as a t-string. Replaced whole when it changes: good for small pieces.
 
     ```python
-    yield Html(t"<p class={tone}>{host.name} <button onclick={Dash.remove}>×</button></p>")
+    def view(s):
+        yield Html(t"<p><b>{'api-1'}</b> is up</p>")
     ```
     """
 

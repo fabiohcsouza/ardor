@@ -117,6 +117,12 @@ class Block:
     (a preview picture); the app fills them, the library never fetches the network. `equation` keeps TeX in `text`.
     `view` is the place of a component of the app: the child of the `BlockEditor` whose `key=` is the id of the block.
     It has no other field, and only Python makes one.
+
+    ```python
+    def view(s):
+        doc = (Block("title", "h1", "Packing"), Block("pass", "todo", "Renew the passport", checked=True))
+        yield BlockEditor(doc)
+    ```
     """
 
     id: str
@@ -349,7 +355,13 @@ def ordered(blocks: tuple[Block, ...]) -> list[Block]:
 
 
 def block_links(blocks: tuple[Block, ...]) -> tuple[str, ...]:
-    """The page ids a document links to (`[[page]]` marks), in reading order, each once."""
+    """The page ids a document links to (`[[page]]` marks), in reading order, each once.
+
+    ```python
+    def view(s):
+        yield Text(f"Linked pages: {', '.join(block_links(s.doc)) or 'none'}")
+    ```
+    """
     seen: dict[str, None] = {}
     for b in ordered(blocks):
         if b.type not in NO_INLINE:
@@ -358,5 +370,12 @@ def block_links(blocks: tuple[Block, ...]) -> tuple[str, ...]:
 
 
 def block_outline(blocks: tuple[Block, ...]) -> tuple[tuple[int, str, str], ...]:
-    """The headings in reading order as `(level, text, block_id)`; the text has no marks."""
+    """The headings in reading order as `(level, text, block_id)`; the text has no marks.
+
+    ```python
+    def view(s):
+        yield Outline(block_outline(s.doc), target="doc")
+        yield BlockEditor(s.doc, key="doc")
+    ```
+    """
     return tuple((int(b.type[1]), inline_plain(b.text), b.id) for b in ordered(blocks) if b.type in ("h1", "h2", "h3"))

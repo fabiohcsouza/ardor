@@ -59,12 +59,26 @@ def _number(value: Any, loc: Locale, digits: Digits) -> str:
 
 def format_number(value: Any, locale: Locale | str | None = None, *, digits: Digits = None) -> str:
     """`1234.5` → `1,234.50`. `digits` is the exact count of decimals, or `(min, max)`; by default an int has none and
-    a float has two. `locale` is the app's when left out."""
+    a float has two. `locale` is the app's when left out.
+
+    ```python
+    def view(s):
+        yield Text(format_number(1234.5))
+        yield Text(format_number(1234.5, "pt-BR", digits=2))
+    ```
+    """
     return _number(value, _locale(locale), digits)
 
 
 def format_money(value: Any, locale: Locale | str | None = None, *, currency: str | None = None) -> str:
-    """`1234.5` → `$1,234.50` (`R$ 1.234,50`, `1.234,50 €`); 0 decimals in currencies such as JPY."""
+    """`1234.5` → `$1,234.50` (`R$ 1.234,50`, `1.234,50 €`); 0 decimals in currencies such as JPY.
+
+    ```python
+    def view(s):
+        yield Text(format_money(1234.5))
+        yield Text(format_money(1234.5, "pt-BR"))
+    ```
+    """
     loc = _locale(locale)
     code = currency or loc.currency
     digits = 0 if code in ZERO_DECIMALS else MONEY_DIGITS
@@ -77,7 +91,14 @@ def format_money(value: Any, locale: Locale | str | None = None, *, currency: st
 
 
 def format_percent(value: Any, locale: Locale | str | None = None, *, digits: Digits = PERCENT_DIGITS) -> str:
-    """`12.5` → `12.5%`: the value is already in percent points."""
+    """`12.5` → `12.5%`: the value is already in percent points.
+
+    ```python
+    def view(s):
+        yield Text(format_percent(12.5))
+        yield Text(format_percent(0.5, "de", digits=2))
+    ```
+    """
     loc = _locale(locale)
     return f"{_number(value, loc, digits)}{loc.names.percent_gap}%"
 
@@ -114,7 +135,16 @@ def _time_fields(t: time) -> dict[str, str]:
 
 def format_date(value: date, locale: Locale | str | None = None, *, style: str = "short") -> str:
     """`short` (21/12/2026), `medium` (21 Dec 2026), `long` (21 December 2026); also `month_year`, `day_month` and
-    `full` (with the weekday). A `datetime` shows its date."""
+    `full` (with the weekday). A `datetime` shows its date.
+
+    ```python
+    from datetime import date
+
+    def view(s):
+        yield Text(format_date(date(2026, 1, 31)))
+        yield Text(format_date(date(2026, 1, 31), "pt-BR", style="long"))
+    ```
+    """
     loc = _locale(locale)
     if isinstance(value, datetime):
         value = _in_zone(value, loc)
@@ -125,7 +155,16 @@ def format_date(value: date, locale: Locale | str | None = None, *, style: str =
 
 def format_time(value: time | datetime, locale: Locale | str | None = None, *, seconds: bool = False) -> str:
     """`15:05` or `3:05 PM` by the locale's clock; `seconds=True` adds `:09`. An aware `datetime` is converted to the
-    locale's time zone first."""
+    locale's time zone first.
+
+    ```python
+    from datetime import time
+
+    def view(s):
+        yield Text(format_time(time(15, 5)))
+        yield Text(format_time(time(15, 5, 9), "en-US", seconds=True))
+    ```
+    """
     loc = _locale(locale)
     if isinstance(value, datetime):
         value = _in_zone(value, loc).time()
@@ -140,7 +179,16 @@ def _in_zone(value: datetime, loc: Locale) -> datetime:
 def format_datetime(
     value: datetime, locale: Locale | str | None = None, *, style: str = "short", seconds: bool = False
 ) -> str:
-    """Date and time: `21/12/2026 15:05`. An aware `datetime` goes to the locale's time zone (DST included)."""
+    """Date and time: `21/12/2026 15:05`. An aware `datetime` goes to the locale's time zone (DST included).
+
+    ```python
+    from datetime import datetime
+
+    def view(s):
+        yield Text(format_datetime(datetime(2026, 1, 31, 15, 5)))
+        yield Text(format_datetime(datetime(2026, 1, 31, 15, 5), "en-US", style="full", seconds=True))
+    ```
+    """
     loc = _locale(locale)
     value = _in_zone(value, loc)
     return f"{format_date(value.date(), loc, style=style)} {format_time(value.time(), loc, seconds=seconds)}"
@@ -148,7 +196,14 @@ def format_datetime(
 
 def parse_number(text: str, locale: Locale | str | None = None) -> int | float:
     """The number a person typed, by the locale's separators: `"1.234,5"` in `pt-BR` is `1234.5`. Spaces, a currency
-    symbol and `%` are ignored. `ValueError` when it is not a number."""
+    symbol and `%` are ignored. `ValueError` when it is not a number.
+
+    ```python
+    def view(s):
+        yield Text(str(parse_number("1.234,5", "pt-BR")))
+        yield Text(str(parse_number("$1,234.50")))
+    ```
+    """
     loc = _locale(locale)
     clean = text.strip().replace(" ", "").replace(" ", "").replace(" ", "")
     for junk in (loc.symbol, loc.currency, "%"):

@@ -32,7 +32,17 @@ def apply_query(
     week_start: int = 0,
 ) -> list[Record]:
     """The records that pass the search and the filters of `query`, sorted by it. `ValueError` if the query does not
-    fit the fields. `today` and `week_start` (0 Monday ... 6 Sunday) are what the relative date filters count from."""
+    fit the fields. `today` and `week_start` (0 Monday ... 6 Sunday) are what the relative date filters count from.
+
+    ```python
+    fields = [DataField("title"), DataField("done", type="checkbox")]
+    recs = read_records([{"id": 1, "title": "Ship", "done": False}], fields)
+    found = apply_query(recs, fields, DataQuery(search="ship"))
+
+    def view(s):
+        yield Text(str(len(found)))
+    ```
+    """
     by_name = fields if isinstance(fields, Mapping) else check_fields(fields)
     check_query(query, dict(by_name), by_name)
     return shown(records, dict(by_name), query, today=today, week_start=week_start)

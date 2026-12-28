@@ -56,7 +56,14 @@ _MASK_TESTS: dict[str, Callable[[str], bool]] = {
 
 
 def unmask(text: str) -> str:
-    """Strip the punctuation from the text of an `Input(mask=...)`: `"123.456.789-00"` becomes `"12345678900"`."""
+    """Strip the punctuation from the text of an `Input(mask=...)`: `"123.456.789-00"` becomes `"12345678900"`.
+
+    ```python
+    def view(s):
+        yield Input(s.id_number, label="ID number", mask="000-00-0000")
+        yield Text(f"Only digits: {unmask(s.id_number.value) or '-'}", muted=True)
+    ```
+    """
     return "".join(c for c in text if c.isalnum())
 
 
@@ -111,7 +118,16 @@ def _debounce(ms: int) -> int | None:
 
 class Button(Node):
     """Button with the shadcn variants. `value=` is what the handler receives (per-item actions, no lambda).
-    `to="orders"` navigates to an `App(pages=...)` page; `to=-1` goes back."""
+    `to="orders"` navigates to an `App(pages=...)` page; `to=-1` goes back.
+
+    ```python
+    def remove(s, name):
+        s.guests = tuple(guest for guest in s.guests if guest != name)
+
+    def view(s):
+        yield Button("Remove", on_click=remove, value="Ada", variant="destructive", icon="trash")
+    ```
+    """
 
     kind = "button"
 
@@ -291,7 +307,14 @@ def _check_number_range(step: float, minimum: float | None, maximum: float | Non
 
 class Number(Node):
     """Number with minimum, maximum and step. An integer `step` produces `int`; a fractional one produces `float`.
-    `size` is `"sm"`, `"md"` or `"lg"`, like `Input`."""
+    `size` is `"sm"`, `"md"` or `"lg"`, like `Input`.
+
+    ```python
+    def view(s):
+        yield Number(s.quantity, min=1, max=99, label="Quantity")
+        yield Number(s.price, min=0, step=0.01, label="Price", description="The step makes it a float.")
+    ```
+    """
 
     kind = "number"
 
@@ -494,6 +517,11 @@ class ToggleGroup(Node):
     """Group of toggles (segmented control). `options=[(value, label[, icon])]`; `multi=True` → tuple.
 
     `required=True` (single choice): clicking the active option does not unselect it, like Radix `type="single"`.
+
+    ```python
+    def view(s):
+        yield ToggleGroup(s.size, [("sm", "Small"), ("md", "Medium"), ("lg", "Large")], label="Size", required=True)
+    ```
     """
 
     kind = "togglegroup"
@@ -553,7 +581,14 @@ class Slider(Node):
     """Native slider (`input` on every move). `(low, high)` becomes two thumbs; sends a sorted tuple.
 
     `show_value=True` shows the value in a bubble over the thumb while dragging or focused (in place of the number
-    beside it). `orientation="vertical"` stands the track up, with the minimum at the bottom."""
+    beside it). `orientation="vertical"` stands the track up, with the minimum at the bottom.
+
+    ```python
+    def view(s):
+        yield Slider(s.volume, label="Volume", show_value=True)
+        yield Slider(s.price_range, min=0, max=100, step=10, label="Price range")  # (low, high): two thumbs
+    ```
+    """
 
     kind = "slider"
 
@@ -603,7 +638,18 @@ class Slider(Node):
 
 
 class Form(Node):
-    """`<form>`: Enter in a field or `Button(submit=True)` emits `submit` without reloading the page."""
+    """`<form>`: Enter in a field or `Button(submit=True)` emits `submit` without reloading the page.
+
+    ```python
+    def signup(s):
+        s.signed_up = True
+
+    def view(s):
+        with Form(signup):
+            yield Input(s.email, label="Email", type="email")
+            yield Button("Sign up", submit=True)
+    ```
+    """
 
     kind = "form"
 

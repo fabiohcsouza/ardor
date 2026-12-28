@@ -57,7 +57,16 @@ def _split(shapes: Any) -> tuple[list[Any], list[Any], list[Any]]:
 
 
 def canvas_losses(shapes: Any) -> tuple[Shape, ...]:
-    """The shapes `shapes_to_canvas` leaves out, so an app can warn before the user saves."""
+    """The shapes `shapes_to_canvas` leaves out, so an app can warn before the user saves.
+
+    ```python
+    shapes = (Shape("a", "note", text="Keep"), Shape("s", "pen", points=((0.0, 0.0), (4.0, 4.0))))
+    lost = canvas_losses(shapes)
+
+    def view(s):
+        yield Text(f"{len(lost)} shapes cannot be exported")
+    ```
+    """
     return tuple(_split(shapes)[2])
 
 
@@ -99,7 +108,16 @@ def _edge(s: Any) -> dict[str, Any]:
 
 
 def shapes_to_canvas(shapes: Any) -> dict[str, Any]:
-    """A JSON Canvas document (`{"nodes": [...], "edges": [...]}`); see `canvas_losses` for what it leaves out."""
+    """A JSON Canvas document (`{"nodes": [...], "edges": [...]}`); see `canvas_losses` for what it leaves out.
+
+    ```python
+    shapes = (Shape("a", "note", x=10, y=20, w=180, h=90, text="Idea"),)
+    data = shapes_to_canvas(shapes)
+
+    def view(s):
+        yield Text(data["nodes"][0]["text"])
+    ```
+    """
     nodes, edges, _ = _split(shapes)
     return {"nodes": [_node(s) for s in nodes], "edges": [_edge(s) for s in edges]}
 
@@ -200,7 +218,17 @@ def _import_edge(raw: dict[str, Any], sid: str, nodes: dict[str, Shape]) -> Shap
 
 
 def canvas_to_shapes(data: Any) -> tuple[Shape, ...]:
-    """Shapes from a JSON Canvas document. Untrusted input: anything malformed raises `ValueError`."""
+    """Shapes from a JSON Canvas document. Untrusted input: anything malformed raises `ValueError`.
+
+    ```python
+    data = {"nodes": [{"id": "n1", "type": "text", "text": "Hello", "x": 0, "y": 0,
+                       "width": 100, "height": 50}], "edges": []}
+    shapes = canvas_to_shapes(data)
+
+    def view(s):
+        yield Text(shapes[0].text)
+    ```
+    """
     if not isinstance(data, dict):
         raise ValueError("a JSON Canvas is an object with `nodes` and `edges`")
     raw_nodes, raw_edges = _listing(data, "nodes"), _listing(data, "edges")

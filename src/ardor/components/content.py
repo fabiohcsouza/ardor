@@ -73,7 +73,19 @@ class Heading(Node):
 
 class Card(Node):
     """Card with optional `title`/`description`; children go in the body, `CardAction` beside the title and
-    `CardFooter` in the footer. `icon` (Lucide) comes before the title and `meta` after it, muted ("20 of 21 ready")."""
+    `CardFooter` in the footer. `icon` (Lucide) comes before the title and `meta` after it, muted ("20 of 21 ready").
+
+    ```python
+    def view(s):
+        yield Card(
+            Text("3 invoices are due this week."),
+            CardAction(Button("View all", variant="ghost", size="sm")),
+            CardFooter(Button("Pay now")),
+            title="Invoices",
+            meta="3 open",
+        )
+    ```
+    """
 
     kind = "card"
 
@@ -98,7 +110,13 @@ class Card(Node):
 
 
 class CardAction(Node):
-    """Actions in the `Card` header corner (a "Logs ›" link, an icon button)."""
+    """Actions in the `Card` header corner (a "Logs ›" link, an icon button).
+
+    ```python
+    def view(s):
+        yield Card(Text("Build 421 passed."), CardAction(Link("Open run", href="https://example.com")), title="Builds")
+    ```
+    """
 
     kind = "card-action"
 
@@ -107,7 +125,13 @@ class CardAction(Node):
 
 
 class CardFooter(Node):
-    """`Card` footer, with actions aligned right."""
+    """`Card` footer, with actions aligned right.
+
+    ```python
+    def view(s):
+        yield Card(Text("Your trial ends in 4 days."), CardFooter(Button("Upgrade"), Button("Later", variant="ghost")))
+    ```
+    """
 
     kind = "card-footer"
 
@@ -119,6 +143,13 @@ class Stat(Node):
     """Highlighted number with a label and optional change (`delta="+4%"`, `tone="success"`).
 
     `size="sm"` becomes the compact panel box; `dot="destructive"` puts a status dot before the value.
+
+    ```python
+    def view(s):
+        with Row():
+            yield Stat("Revenue", "$12,400", delta="+4%", tone="success")
+            yield Stat("Failed jobs", "3", dot="destructive", size="sm")
+    ```
     """
 
     kind = "stat"
@@ -170,6 +201,13 @@ class Avatar(Node):
 
     `size`: "sm", "md" (default), "lg" or a number on the common scale (4 = 1rem), like `width`. `src` follows the
     rule of `Image` (no `localhost` or internal network without `trusted=True`).
+
+    ```python
+    def view(s):
+        with Row():
+            yield Avatar(name="Ada Lovelace", size="lg")
+            yield Avatar(src="https://example.com/ada.png", name="Ada Lovelace")
+    ```
     """
 
     kind = "avatar"
@@ -221,6 +259,11 @@ class Image(Node):
     `src` accepts a path, `file:`, `data:image/…` and outbound `http(s)`. An address on `localhost` or the internal
     network and other schemes raise `ValueError`, so a URL from foreign data does not make the page
     fetch where it should not; `trusted=True` lifts it when the address is yours. A remote image goes without `Referer`.
+
+    ```python
+    def view(s):
+        yield Image("assets/images/banner.png", alt="Project banner", fit="contain")
+    ```
     """
 
     kind = "image"
@@ -232,7 +275,17 @@ class Image(Node):
 
 
 class Link(Node):
-    """External link (`href`, opens in a new tab) or internal (`on_click` + `value=`, or `to="orders"` for a page)."""
+    """External link (`href`, opens in a new tab) or internal (`on_click` + `value=`, or `to="orders"` for a page).
+
+    ```python
+    def open_settings(s, page):
+        s.page = page
+
+    def view(s):
+        yield Link("Documentation", href="https://example.com/docs")
+        yield Link("Open settings", on_click=open_settings, value="settings")
+    ```
+    """
 
     kind = "link"
 
@@ -300,7 +353,13 @@ class Markdown(Node):
     """Markdown text: `#`–`####` headings, paragraphs, **bold**, *italic*, `code`, ```lang blocks,
     `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text.
     A backslash before ASCII punctuation makes it literal: escape text the app did not write with it.
-    Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`)."""
+    Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`).
+
+    ```python
+    def view(s):
+        yield Markdown("## Release notes\\n\\n**Fixed**: the login loop. See the [changelog](https://example.com).")
+    ```
+    """
 
     kind = "markdown"
 
@@ -309,7 +368,13 @@ class Markdown(Node):
 
 
 class Empty(Node):
-    """Empty state: icon, title, description and action (children)."""
+    """Empty state: icon, title, description and action (children).
+
+    ```python
+    def view(s):
+        yield Empty(Button("New project"), icon="folder", title="No projects yet", description="Start your first one.")
+    ```
+    """
 
     kind = "empty"
 
@@ -333,7 +398,15 @@ class Empty(Node):
 
 
 class Skeleton(Node):
-    """Pulsing loading block; accepts `width`/`height` on the common scale (4 = 1rem) or CSS."""
+    """Pulsing loading block; accepts `width`/`height` on the common scale (4 = 1rem) or CSS.
+
+    ```python
+    def view(s):
+        with Column(gap=2):
+            yield Skeleton(width=32, height=4)
+            yield Skeleton(width="100%", height=24)
+    ```
+    """
 
     kind = "skeleton"
 
@@ -342,7 +415,13 @@ class Skeleton(Node):
 
 
 class Alert(Node):
-    """Fixed notice on the page, with tone and optional Lucide icon. `on_close` shows the close button."""
+    """Fixed notice on the page, with tone and optional Lucide icon. `on_close` shows the close button.
+
+    ```python
+    def view(s):
+        yield Alert("Saved", "Your changes are on disk.", tone="success", icon="check")
+    ```
+    """
 
     kind = "alert"
 
@@ -375,6 +454,11 @@ class Progress(Node):
 
     `label` is the name for screen readers; `show_label=True` also writes it above the bar and `show_value=True`
     shows the percentage beside the bar.
+
+    ```python
+    def view(s):
+        yield Progress(64, label="Upload", show_label=True, show_value=True)
+    ```
     """
 
     kind = "progress"
@@ -405,7 +489,13 @@ class Progress(Node):
 
 
 class Spinner(Node):
-    """Circular loading indicator (`role=status`)."""
+    """Circular loading indicator (`role=status`).
+
+    ```python
+    def view(s):
+        yield Spinner(label="Loading the report")
+    ```
+    """
 
     kind = "spinner"
 
@@ -437,7 +527,16 @@ def _timeline_entry(item: Any) -> list[Any]:
 
 class Timeline(Node):
     """Events in order: `items=[(title, text, time)]`. A 4th item `{"icon": "check", "tone": "success"}`
-    (or a dict with `title`, `text`, `time`, `icon`, `tone`) puts an icon and color on the event."""
+    (or a dict with `title`, `text`, `time`, `icon`, `tone`) puts an icon and color on the event.
+
+    ```python
+    def view(s):
+        yield Timeline([
+            ("Account created", "Welcome email sent", "03/12"),
+            ("First project", "Portfolio", "03/14", {"icon": "check", "tone": "success"}),
+        ])
+    ```
+    """
 
     kind = "timeline"
 
@@ -458,6 +557,14 @@ class Stepper(Node):
 
     With `on_change=` (or `current` bound to a field) the steps become buttons and emit the index. `error=` marks
     a step with an error; `orientation="vertical"` stacks the steps.
+
+    ```python
+    def go_to(s, step):
+        s.step = step
+
+    def view(s):
+        yield Stepper(["Account", "Team", "Billing"], current=s.step, on_change=go_to)
+    ```
     """
 
     kind = "stepper"

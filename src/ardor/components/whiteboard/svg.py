@@ -296,7 +296,16 @@ def _box(s: Any, pal: dict[str, str], color: str, text: str) -> str:
 
 
 def shapes_to_svg(shapes: Iterable[Any], *, padding: float = 16, theme: str = "light", background: bool = True) -> str:
-    """A standalone SVG document of the board. Hidden shapes are skipped; `theme` is "light" or "dark"."""
+    """A standalone SVG document of the board. Hidden shapes are skipped; `theme` is "light" or "dark".
+
+    ```python
+    shapes = (Shape("a", "note", x=0, y=0, w=160, h=80, text="Hello"),)
+    svg = shapes_to_svg(shapes, theme="light")
+
+    def view(s):
+        yield Text(f"SVG with {len(svg)} characters")
+    ```
+    """
     if theme not in PALETTE:
         raise ValueError(f"unknown theme {theme!r}; use {', '.join(PALETTE)}")
     pal = PALETTE[theme]

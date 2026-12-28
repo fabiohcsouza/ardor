@@ -40,6 +40,17 @@ def qr_svg(
 
     `border` is the margin in modules (the standard asks for 4); `size` fixes width and height in px, else the
     SVG scales to its container. `label` is the accessible name. `level` and errors: see `qr_matrix`.
+
+    ```python
+    from pathlib import Path
+
+    def save(s):
+        Path("ticket.svg").write_text(qr_svg("TICKET-1042", size=240), encoding="utf-8")
+
+    def view(s):
+        yield QRCode("TICKET-1042")
+        yield Button("Download SVG", on_click=save)
+    ```
     """
     if not 0 <= border <= MAX_BORDER:
         raise ValueError(f"QR code: border must be from 0 to {MAX_BORDER}, got {border!r}")
@@ -75,6 +86,12 @@ def wifi_qr(ssid: str, password: str | None = None, security: str = "WPA") -> st
     """The text a phone reads as a Wi-Fi login: `WIFI:T:WPA;S:name;P:secret;;` (`\\ ; , : "` escaped).
 
     `security` is `WPA` (also WPA2/WPA3), `WEP` or `nopass` (open network: no password).
+
+    ```python
+    def view(s):
+        yield Input(s.ssid, label="Network name")
+        yield QRCode(wifi_qr(s.ssid.value, s.password.value), label="Join the Wi-Fi")
+    ```
     """
     if security not in WIFI_SECURITY:
         raise ValueError(f"wifi_qr: security must be one of {', '.join(WIFI_SECURITY)}, got {security!r}")

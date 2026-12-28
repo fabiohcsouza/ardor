@@ -116,6 +116,18 @@ def notify(
     (it draws no Lucide name, `.svg` or `.webp`); `--web` and macOS use the page's Notification API. If nothing can show
     it, or the user turned the notifications of the app off in Windows, a `toast` appears in the window instead.
     Headless runs and the `Tester` never show anything: they record it (`Tester.notifications`).
+
+    ```python
+    class Backup(State):
+        def finish(self):
+            notify("Backup done", "12 files", on_click=Backup.open_report)
+
+        def open_report(self):
+            toast("Report opened")
+
+    def view(s):
+        yield Button("Backup", on_click=Backup.finish)
+    ```
     """
     _text("notify", "title", title, TITLE_MAX, required=True)
     _text("notify", "text", text, TEXT_MAX)
@@ -140,7 +152,20 @@ def _actions(actions: Any) -> tuple[tuple[str, Handler], ...]:
 
 def dismiss_notification(key: str) -> None:
     """Take away the notification shown with `notify(key=key)`: the caller gave up, the message was read in the app.
-    One that is already gone is ignored. The in-app `toast` that stands in for a notification leaves by itself."""
+    One that is already gone is ignored. The in-app `toast` that stands in for a notification leaves by itself.
+
+    ```python
+    class Call(State):
+        def ring(self):
+            notify("Ana is calling", key="call", stay=True)
+
+        def hang_up(self):
+            dismiss_notification("call")
+
+    def view(s):
+        yield Button("Hang up", on_click=Call.hang_up)
+    ```
+    """
     _text("dismiss_notification", "key", key, KEY_MAX, required=True)
     _sink("dismiss_notification").actions.append(lambda session: session.screen.transport.dismiss_notice(session, key))
 

@@ -13,7 +13,15 @@ MAX_ID = 64  # characters of a shape id
 
 
 class BoardView(NamedTuple):
-    """The part of a `Whiteboard` on screen: the board point at the top left corner, and the zoom (1 is 100%)."""
+    """The part of a `Whiteboard` on screen: the board point at the top left corner, and the zoom (1 is 100%).
+
+    ```python
+    spot = BoardView(x=120, y=40, zoom=1.5)
+
+    def view(s):
+        yield Whiteboard((), view=spot, key="board")
+    ```
+    """
 
     x: float = 0
     y: float = 0
@@ -51,7 +59,18 @@ def clean_edit(data: Any) -> bool:
 def whiteboard_goto(key: str | int, shape_id: str) -> None:
     """Select a shape of the `Whiteboard(key=...)` (its group too) and bring it to the middle, with a smaller zoom when
     it does not fit. An open text is closed first. An id the board does not hold does nothing. Straight to the page, no
-    `State`: only works inside a handler."""
+    `State`: only works inside a handler.
+
+    ```python
+    class Board(State):
+        def go(self):
+            whiteboard_goto("board", "note-1")
+
+    def view(s):
+        yield Whiteboard((), key="board")
+        yield Button("Go to note", on_click=Board.go)
+    ```
+    """
     if not isinstance(shape_id, str) or not 0 < len(shape_id) <= MAX_ID:
         raise ValueError(f"whiteboard_goto: shape_id must be a text of 1 to {MAX_ID} characters, got {shape_id!r:.80}")
     send(key, "goto", shape_id)

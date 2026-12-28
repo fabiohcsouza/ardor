@@ -62,6 +62,13 @@ class ViewSpec:
     the cards of the other views), `widths` the width in px of table columns (a dict, or `(field, px)` pairs) and
     `order` the order of the table columns (fields it does not list follow, in their own order). `replace(...)`
     returns a copy with changes.
+
+    ```python
+    spec = ViewSpec("board", group_by="status", label="Board")
+
+    def view(s):
+        yield Text(f"{spec.title} by {spec.group_by}")
+    ```
     """
 
     kind: ViewKind

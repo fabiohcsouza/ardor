@@ -57,6 +57,16 @@ class GridColumn:
     `required` rejects the empty value; `editable=False` makes the column read-only; `width` is in px.
     `format="money"` (number columns) shows `$1,234.50` (the app's currency and separators); editing still takes the
     plain number. `align` moves the text of a cell (number columns are already on the right).
+
+    ```python
+    def view(s):
+        columns = (
+            GridColumn("title", "Title", required=True),
+            GridColumn("status", "Status", type="select", options=("todo", "doing", "done")),
+            GridColumn("budget", "Budget", type="number", format="money"),
+        )
+        yield DataGrid(s.tasks, columns)
+    ```
     """
 
     key: str
@@ -211,6 +221,15 @@ class GridEdit:
     """One edit: the cell (`row` = row id, `key` = column) and the `value` already converted by the column type.
 
     A paste arrives in a single event: the first cell stays here and the rest in `more`. `cells` lists all.
+
+    ```python
+    def edit(s, change):
+        s.rows = change.apply(s.rows)
+        s.log = f"{len(change.cells)} cell(s) changed"
+
+    def view(s):
+        yield DataGrid(s.rows, (GridColumn("name", "Name"), GridColumn("done", "Done")), on_edit=edit)
+    ```
     """
 
     row: str | int

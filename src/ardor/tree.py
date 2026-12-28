@@ -86,7 +86,16 @@ class Around:
 
 
 class Node:
-    """A tree node. Subclasses define `kind` (the component name in the renderer)."""
+    """A tree node. Subclasses define `kind` (the component name in the renderer).
+
+    ```python
+    class Badge(Node):
+        kind = "badge"
+
+    def view(s):
+        yield Badge(label="new")
+    ```
+    """
 
     kind: ClassVar[str] = "box"
     held: ClassVar[str] = "value"  # the prop with the value of a control, which `echo` sends back
@@ -168,7 +177,14 @@ class Node:
 
 
 class Text(Node):
-    """Plain text (`mono=True` for addresses and IDs). It is also what a `str` yielded by the view becomes."""
+    """Plain text (`mono=True` for addresses and IDs). It is also what a `str` yielded by the view becomes.
+
+    ```python
+    def view(s):
+        yield Text("hello")
+        yield Text("127.0.0.1", mono=True)
+    ```
+    """
 
     kind = "text"
 
@@ -321,6 +337,19 @@ def lazy(fn: Callable[..., Any], *args: Any, key: str | int | None = None) -> No
     """Reuse the subtree of `fn(*args)` from the previous build when the arguments are the same.
 
     The arguments must be hashable (states, tuples, texts). The diff skips the whole subtree.
+
+    ```python
+    class Search(State):
+        query: str = "ardor"
+
+    state = Search()
+
+    def results(query):
+        yield Text(f"Results for {query}")
+
+    def view(s):
+        yield lazy(results, s.query, key="results")
+    ```
     """
     builder = current_builder()
     try:

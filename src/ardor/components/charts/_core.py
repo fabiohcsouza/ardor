@@ -28,7 +28,16 @@ DASH = "6 4"  # a dashed series (the comparison one): stroke dash in screen pixe
 
 class ChartPick(NamedTuple):
     """The mark the user picked. Python looks it up in the chart's own data: `series` is "" for a pie, a radial
-    chart and a single-series bar chart; `label` is the category (or the slice or ring name)."""
+    chart and a single-series bar chart; `label` is the category (or the slice or ring name).
+
+    ```python
+    def picked(s, mark):
+        s.chosen = f"{mark.label}: {mark.value}"
+
+    def view(s):
+        yield BarChart({"Sales": [120, 86, 140]}, ["Jan", "Feb", "Mar"], on_pick=picked)
+    ```
+    """
 
     series: str
     index: int

@@ -30,7 +30,16 @@ class WorkspaceTab:
     """Describes a document for `Workspace`: unique `id`, `title`, an optional Lucide `icon`, a `dirty` dot for
     unsaved changes, `running` for a spinner (a job in the tab; it takes the place of the dirty dot and wins over
     it) and whether the tab can be closed. `keep_alive` overrides the workspace's: True keeps the
-    document mounted, hidden, while its tab is not the active one; None follows `Workspace(keep_alive=...)`."""
+    document mounted, hidden, while its tab is not the active one; None follows `Workspace(keep_alive=...)`.
+
+    ```python
+    tab = WorkspaceTab("notes", "Notes.md", icon="file-text", dirty=True)
+    layout = WorkspaceLayout.flat([(("notes",), "notes")])
+
+    def view(s):
+        yield Workspace(layout, Text("Hello", key="notes"), tabs=[tab])
+    ```
+    """
 
     id: str
     title: str

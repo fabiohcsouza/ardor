@@ -17,7 +17,15 @@ DIRECTIONS = ("horizontal", "vertical")
 
 
 class WorkspacePane(NamedTuple):
-    """A leaf: the ids of its tabs, left to right, and the id of the one showing."""
+    """A leaf: the ids of its tabs, left to right, and the id of the one showing.
+
+    ```python
+    pane = WorkspacePane(tabs=("notes", "todo"), active="notes")
+
+    def view(s):
+        yield Text(f"{pane.active} of {', '.join(pane.tabs)}")
+    ```
+    """
 
     tabs: tuple[str, ...]
     active: str
@@ -27,7 +35,17 @@ class WorkspacePane(NamedTuple):
 class WorkspaceSplit:
     """Children side by side (`"horizontal"`) or one over the other (`"vertical"`): panes or more splits.
     `sizes` are percentages, one per child, adding up to 100 (empty means equal). Plain `(tabs, active)` tuples
-    work as panes."""
+    work as panes.
+
+    ```python
+    left = WorkspacePane(("notes",), "notes")
+    right = WorkspacePane(("todo",), "todo")
+    layout = WorkspaceSplit("horizontal", (left, right), sizes=(60.0, 40.0))
+
+    def view(s):
+        yield Text(f"{len(layout.children)} panes")
+    ```
+    """
 
     direction: Direction
     children: tuple[WorkspacePane | WorkspaceSplit, ...]
@@ -48,7 +66,16 @@ def _node(value: Any) -> WorkspaceNode:
 @dataclass(frozen=True, slots=True)
 class WorkspaceLayout:
     """What the state keeps: `root` is a `WorkspacePane`, a `WorkspaceSplit` of panes and splits, or None when
-    nothing is open. `WorkspaceLayout.flat(panes, direction, sizes)` builds the case of panes side by side."""
+    nothing is open. `WorkspaceLayout.flat(panes, direction, sizes)` builds the case of panes side by side.
+
+    ```python
+    panes = [WorkspacePane(("notes",), "notes"), WorkspacePane(("todo",), "todo")]
+    layout = WorkspaceLayout.flat(panes)
+
+    def view(s):
+        yield Text(f"{len(layout.panes)} panes open")
+    ```
+    """
 
     root: WorkspaceNode | None = None
 
@@ -117,7 +144,16 @@ def _is_open(layout: WorkspaceLayout, doc_id: str) -> bool:
 
 def open_doc(layout: WorkspaceLayout, doc_id: str, pane: int | None = None) -> WorkspaceLayout:
     """Show `doc_id`: activate it where it is open, otherwise add it to pane number `pane` in reading order (the
-    first one by default; an empty layout gets a pane for it)."""
+    first one by default; an empty layout gets a pane for it).
+
+    ```python
+    layout = WorkspaceLayout()
+    layout = open_doc(layout, "notes")
+
+    def view(s):
+        yield Text(layout.panes[0].active)
+    ```
+    """
     if layout.root is None:
         return WorkspaceLayout(WorkspacePane((doc_id,), doc_id))
     panes = len(layout.panes)
@@ -137,7 +173,16 @@ def open_doc(layout: WorkspaceLayout, doc_id: str, pane: int | None = None) -> W
 
 def close_doc(layout: WorkspaceLayout, doc_id: str) -> WorkspaceLayout:
     """Close `doc_id`; the last tab of a pane takes the pane away, and a split left with one child becomes that
-    child. A doc that is not open changes nothing."""
+    child. A doc that is not open changes nothing.
+
+    ```python
+    layout = WorkspaceLayout.flat([(("notes",), "notes"), (("todo",), "todo")])
+    layout = close_doc(layout, "todo")
+
+    def view(s):
+        yield Text(str(len(layout.panes)))
+    ```
+    """
     if layout.root is None or not _is_open(layout, doc_id):
         return layout
     return WorkspaceLayout(_map(layout.root, lambda p: _without(p, doc_id) if doc_id in p.tabs else p))
@@ -146,7 +191,16 @@ def close_doc(layout: WorkspaceLayout, doc_id: str) -> WorkspaceLayout:
 def split(layout: WorkspaceLayout, doc_id: str, direction: Direction = "horizontal") -> WorkspaceLayout:
     """Move `doc_id` into a new pane next to its own, in `direction` (`"horizontal"` is a split right, `"vertical"` a
     split down). Only that pane splits: next to it when its split already has this direction, otherwise inside a
-    new split. A pane with a single tab cannot split: nothing changes."""
+    new split. A pane with a single tab cannot split: nothing changes.
+
+    ```python
+    layout = WorkspaceLayout.flat([(("notes", "todo"), "notes")])
+    layout = split(layout, "todo", "vertical")
+
+    def view(s):
+        yield Text(f"{len(layout.panes)} panes")
+    ```
+    """
     if direction not in DIRECTIONS:
         raise ValueError(f"split: direction must be one of {', '.join(DIRECTIONS)}")
     if layout.root is None or not _is_open(layout, doc_id):

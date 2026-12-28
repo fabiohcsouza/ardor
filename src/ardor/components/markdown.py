@@ -444,7 +444,15 @@ _HEADING_TAG = re.compile(r'<h([1-4]) id="([^"]+)">(.*?)</h\1>')
 
 
 def markdown_outline(text: str) -> tuple[tuple[int, str, str], ...]:
-    """The headings of a Markdown text as `(level, text, id)`; the ids are the ones `Markdown` puts on its headings."""
+    """The headings of a Markdown text as `(level, text, id)`; the ids are the ones `Markdown` puts on its headings.
+
+    ```python
+    def view(s):
+        text = "## Goals\\n## Steps\\n### First step"
+        yield Markdown(text)
+        yield Outline(markdown_outline(text))
+    ```
+    """
     return tuple(
         (int(level), html.unescape(_TAGS.sub("", body)), ident)
         for level, ident, body in _HEADING_TAG.findall(render_markdown(text, ids=True))

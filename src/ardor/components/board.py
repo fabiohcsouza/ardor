@@ -25,7 +25,14 @@ def _index_of(data: object, size: int, what: str) -> int:
 
 @dataclass(frozen=True, slots=True)
 class KanbanCard:
-    """`Kanban` card. `id` is unique on the board; `badge` is a short tag (with `tone`)."""
+    """`Kanban` card. `id` is unique on the board; `badge` is a short tag (with `tone`).
+
+    ```python
+    def view(s):
+        card = KanbanCard("c1", "Write the release notes", "Draft by Friday.", badge="urgent", tone="warning")
+        yield Kanban((KanbanColumn("todo", "To do", (card,)),))
+    ```
+    """
 
     id: str
     title: str
@@ -36,7 +43,17 @@ class KanbanCard:
 
 @dataclass(frozen=True, slots=True)
 class KanbanColumn:
-    """`Kanban` column: unique `id`, title and the cards, top to bottom."""
+    """`Kanban` column: unique `id`, title and the cards, top to bottom.
+
+    ```python
+    def moved(s, move):
+        s.columns = move.apply(s.columns)
+
+    def view(s):
+        todo = KanbanColumn("todo", "To do", (KanbanCard("c1", "Reply to Ana"), KanbanCard("c2", "Ship 2.0")))
+        yield Kanban((todo, KanbanColumn("done", "Done")), on_move=moved)
+    ```
+    """
 
     id: str
     title: str
@@ -50,6 +67,14 @@ class KanbanMove(NamedTuple):
     """What `on_move` receives: the card (as in the data), the destination column `id` and the position in it.
 
     `index` counts in the column without the card (0 = top). `card, column, index = move` also works.
+
+    ```python
+    def moved(s, move):
+        s.columns = move.apply(s.columns)
+
+    def view(s):
+        yield Kanban(s.columns, on_move=moved)
+    ```
     """
 
     card: KanbanCard
@@ -184,7 +209,14 @@ _SIDES = ("top", "bottom", "left", "right")
 
 @dataclass(frozen=True, slots=True)
 class TourStep:
-    """A `Tour` step: `target` is the `key` (or the element `id`) to highlight; `side` is the side of the bubble."""
+    """A `Tour` step: `target` is the `key` (or the element `id`) to highlight; `side` is the side of the bubble.
+
+    ```python
+    def view(s):
+        yield Button("Invite", key="invite")
+        yield Tour((TourStep("invite", "Invite the team", "Start by adding the people you work with."),))
+    ```
+    """
 
     target: str
     title: str

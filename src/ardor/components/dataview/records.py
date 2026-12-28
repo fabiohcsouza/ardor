@@ -26,7 +26,14 @@ def _day(value: Any) -> Any:
 
 def rollup(fn: str, values: Iterable[Any]) -> Any:
     """`values` summed up with `fn`; `None` when there is nothing to sum, `ERR` for text where numbers are needed.
-    `min`, `max` and their date names `earliest` and `latest` also take dates and give a date."""
+    `min`, `max` and their date names `earliest` and `latest` also take dates and give a date.
+
+    ```python
+    def view(s):
+        total = rollup_values("sum", [2, 3, 5])
+        yield Text(str(total))
+    ```
+    """
     items = _present(values)
     if fn == "list":
         return ", ".join(map(str, items))
@@ -172,7 +179,16 @@ def _formula_value(f: DataField, values: dict[str, Any], kinds: dict[str, Any], 
 
 
 class Record(NamedTuple):
-    """A row ready to draw: its `key` and every field's `values` (stored ones and computed ones)."""
+    """A row ready to draw: its `key` and every field's `values` (stored ones and computed ones).
+
+    ```python
+    field = DataField("title")
+    rec = read_records([{"id": 1, "title": "Ship"}], [field])[0]
+
+    def view(s):
+        yield Text(f"{rec.key}: {rec.values['title']}")
+    ```
+    """
 
     key: str | int
     values: dict[str, Any]
@@ -210,7 +226,21 @@ def records(
     rows: Iterable[Any], fields: Sequence[DataField], key: str = "id", *, today: date | None = None
 ) -> list[Record]:
     """Read the rows once: the stored values, then the rollups, then the formulas in dependency order. `today` is
-    the day the formula function `today()` gives (default: the real day)."""
+    the day the formula function `today()` gives (default: the real day).
+
+    ```python
+    fields = [
+        DataField("price", type="number"),
+        DataField("qty", type="number"),
+        DataField("total", type="formula", formula="price * qty"),
+    ]
+    rows = [{"id": 1, "title": "Ship", "price": 10, "qty": 3}]
+    recs = read_records(rows, fields)
+
+    def view(s):
+        yield Text(f"{recs[0].key}: {recs[0].values['total']}")
+    ```
+    """
     by_name = check_fields(fields)
     kinds = {f.name: f.type for f in fields}
     reverse, related = _rollup_sources(fields, by_name)
@@ -238,6 +268,19 @@ class RowChange:
 
     A paste in the table arrives as one change: the first cell stays here and the rest in `more`; `cells` lists all.
     `apply(rows)` returns the rows with the change written (the originals do not change).
+
+    ```python
+    class Tasks(State):
+        rows: tuple = ({"id": 1, "title": "Ship"},)
+
+        def change(self, change: RowChange):
+            self.rows = change.apply(self.rows)
+
+    state = Tasks()
+    fields = [DataField("title")]
+    def view(s):
+        yield DataView(s.rows, fields, on_change=Tasks.change)
+    ```
     """
 
     row: str | int

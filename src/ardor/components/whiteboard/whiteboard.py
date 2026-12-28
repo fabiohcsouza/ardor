@@ -143,6 +143,13 @@ class Shape:
     shapes the ends are attached to, "" when free; an id that does not exist is cleared. `group` ties shapes that
     select, move and delete together. `embed` (an `embed` shape) is the `key` of the `Whiteboard` child drawn
     inside the box. `locked` shapes cannot be moved, edited or erased; `hidden` ones are not drawn.
+
+    ```python
+    shape = Shape("note-1", "note", x=10, y=20, w=180, h=90, text="Idea", color="warning")
+
+    def view(s):
+        yield Text(f"{shape.id}: {shape.text}")
+    ```
     """
 
     id: str

@@ -7,7 +7,6 @@ home:
   buttons:
     - { label: Get started, href: start/install/, icon: lucide/rocket }
     - { label: API reference, href: reference/, icon: lucide/code }
-    - { label: Components, href: components/, icon: lucide/layout-grid }
     - { label: GitHub, href: "https://github.com/fabiohcsouza/ardor", icon: fontawesome/brands/github }
   pictures:
     - { light: ../assets/images/home-flow-light.png, dark: ../assets/images/home-flow-dark.png, alt: Automation flow built with ardor, caption: Automation flow }

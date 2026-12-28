@@ -43,7 +43,20 @@ def _renderer(shapes: Iterable[Any], theme: str, qt: Any) -> tuple[Any, float, f
 
 
 def shapes_to_png(shapes: Iterable[Any], *, scale: float = 2, theme: str = "light") -> bytes:
-    """The board as PNG bytes, `scale` pixels per board unit. Raises `RuntimeError` without Qt (see the module)."""
+    """The board as PNG bytes, `scale` pixels per board unit. Raises `RuntimeError` without Qt (see the module).
+
+    ```python
+    from pathlib import Path
+
+    class Board(State):
+        def save_png(self):
+            data = shapes_to_png((Shape("a", "note", text="Hello"),), scale=2)
+            Path("board.png").write_bytes(data)
+
+    def view(s):
+        yield Button("Export PNG", on_click=Board.save_png)
+    ```
+    """
     if not 0 < scale <= MAX_SCALE:
         raise ValueError(f"scale must be above 0 and at most {MAX_SCALE}")
     qt = _qt()
@@ -63,7 +76,20 @@ def shapes_to_png(shapes: Iterable[Any], *, scale: float = 2, theme: str = "ligh
 
 
 def shapes_to_pdf(shapes: Iterable[Any], *, theme: str = "light") -> bytes:
-    """The board as a one page vector PDF, one point per board unit. Raises `RuntimeError` without Qt."""
+    """The board as a one page vector PDF, one point per board unit. Raises `RuntimeError` without Qt.
+
+    ```python
+    from pathlib import Path
+
+    class Board(State):
+        def save_pdf(self):
+            data = shapes_to_pdf((Shape("a", "note", text="Hello"),))
+            Path("board.pdf").write_bytes(data)
+
+    def view(s):
+        yield Button("Export PDF", on_click=Board.save_pdf)
+    ```
+    """
     qt = _qt()
     renderer, w, h = _renderer(shapes, theme, qt)
     data = qt[0].QByteArray()
@@ -83,6 +109,18 @@ def shapes_to_pdf(shapes: Iterable[Any], *, theme: str = "light") -> bytes:
 def export_png(shapes: Iterable[Any], *, name: str = "board.png", scale: float = 2, theme: str = "light") -> None:
     """Saves the board as a PNG, in any mode: the page draws `shapes_to_svg` on a canvas (no Qt needed). Native mode
     asks where to save it; `--web` downloads `name` in the browser. `scale` is pixels per board unit (a very large
-    board is drawn smaller). Call it from a handler. Remote images are left out, as in `shapes_to_png`."""
+    board is drawn smaller). Call it from a handler. Remote images are left out, as in `shapes_to_png`.
+
+    ```python
+    class Board(State):
+        shapes: tuple = (Shape("a", "note", text="Hello"),)
+
+        def save(self):
+            export_png(self.shapes, name="board.png")
+
+    def view(s):
+        yield Button("Export PNG", on_click=Board.save)
+    ```
+    """
     check_export(name, scale)
     export_svg(shapes_to_svg(_local(shapes), theme=theme), name=name, scale=scale)

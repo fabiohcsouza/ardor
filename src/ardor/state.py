@@ -19,12 +19,36 @@ type Path = tuple[str | int, ...]
 
 
 class FrozenStateError(AttributeError):
-    """Assignment outside a handler."""
+    """Assignment outside a handler.
+
+    ```python
+    class Counter(State):
+        count: int = 0
+
+    state = Counter()
+    try:
+        state.count = 1
+    except FrozenStateError:
+        state = state.set(count=1)
+    ```
+    """
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Field:
-    """Editable text. `Input(s.name)` finds this object in the state by identity and writes to it on its own."""
+    """Editable text. `Input(s.name)` finds this object in the state by identity and writes to it on its own.
+
+    ```python
+    class Profile(State):
+        name: Field = Field("Ana")
+
+    state = Profile()
+
+    def view(s):
+        yield Input(s.name)
+        yield Text(str(s.name))
+    ```
+    """
 
     value: str = ""
 
@@ -33,7 +57,18 @@ class Field:
 
 
 class FieldRef:
-    """What a field returns when read on the class (`Dash.dark`). On instances, it returns the value."""
+    """What a field returns when read on the class (`Dash.dark`). On instances, it returns the value.
+
+    ```python
+    class Dash(State):
+        dark: bool = False
+
+    state = Dash()
+
+    def view(s):
+        yield Switch(Dash.dark)
+    ```
+    """
 
     __slots__ = ("name", "owner")
 
@@ -82,7 +117,21 @@ _RESERVED = frozenset({"draft", "freeze", "snapshot", "set", "is_frozen"})
 
 @dataclass_transform()
 class State:
-    """State base. Subclasses declare fields like a dataclass; methods become handlers."""
+    """State base. Subclasses declare fields like a dataclass; methods become handlers.
+
+    ```python
+    class Counter(State):
+        count: int = 0
+
+        def add(self):
+            self.count += 1
+
+    state = Counter()
+
+    def view(s):
+        yield Button(f"Count: {s.count}", on_click=Counter.add)
+    ```
+    """
 
     if TYPE_CHECKING:  # each subclass is a dataclass: tells the checker `dataclasses.fields` takes it
         __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[Any]]]

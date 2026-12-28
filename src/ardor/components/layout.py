@@ -72,7 +72,17 @@ class Grid(Node):
     """Grid. `cols=3` (equal columns), `cols="240px 1fr"` (CSS) or `min_cell=60` (as many as fit).
 
     `narrow=1` (or CSS, as in `cols`) is what the columns become below 48rem, of the window or of the
-    `AppShell` around it."""
+    `AppShell` around it.
+
+    ```python
+    def view(s):
+        with Grid(cols="200px 1fr", gap=4, width="100%"):
+            with Column():
+                yield Text("Filters")
+            with Column():
+                yield Text("Results")
+    ```
+    """
 
     kind = "grid"
 
@@ -107,7 +117,14 @@ class Stack(Node):
 
 
 class Center(Node):
-    """Center the children on both axes."""
+    """Center the children on both axes.
+
+    ```python
+    def view(s):
+        with Center(height="100%"):
+            yield Empty(Button("Start"), title="Nothing here yet")
+    ```
+    """
 
     kind = "center"
 
@@ -116,7 +133,16 @@ class Center(Node):
 
 
 class Spacer(Node):
-    """Take the free space and push the rest to the end."""
+    """Take the free space and push the rest to the end.
+
+    ```python
+    def view(s):
+        with Row():
+            yield Text("Draft saved", muted=True)
+            yield Spacer()
+            yield Button("Close", variant="ghost", size="sm")
+    ```
+    """
 
     kind = "spacer"
 
@@ -128,6 +154,13 @@ class Page(Node):
     """Main area with its own scrolling; `pad=6` (1.5rem) by default.
 
     In an app with `pages=`, it returns to the top when the current page changes.
+
+    ```python
+    def view(s):
+        with Page():
+            yield Heading("Reports", level=2)
+            yield Text("This area scrolls on its own.")
+    ```
     """
 
     kind = "page"
@@ -160,13 +193,40 @@ class AppShell(Node):
 
     In a window narrower than 48rem (a phone, a window pulled in) the `Sidebar` becomes a drawer that the
     `SidebarTrigger` opens, and the `StatusBar` hides. The page does it alone: `collapsed` stays what the wide window
-    shows. Without a `SidebarTrigger` inside the shell nothing changes."""
+    shows. Without a `SidebarTrigger` inside the shell nothing changes.
+
+    ```python
+    def view(s):
+        with AppShell():
+            with Sidebar(title="Orders", icon="box", collapsed=s.collapsed):
+                yield NavItem("Home", icon="house")
+            with SidebarInset():
+                with Header():
+                    yield SidebarTrigger(s.collapsed)
+                with Page():
+                    yield Text("3 orders today.")
+            yield StatusBar(Text("Online"))
+    ```
+    """
 
     kind = "app-shell"
 
 
 class SidebarInset(Node):
-    """The rounded panel of an `AppShell`: put the `Header` and the `Page` in it."""
+    """The rounded panel of an `AppShell`: put the `Header` and the `Page` in it.
+
+    ```python
+    def view(s):
+        with AppShell():
+            with Sidebar(title="Orders", icon="box"):
+                yield NavItem("Home", icon="house")
+            with SidebarInset():
+                with Header(title="Orders"):
+                    yield SidebarTrigger(s.collapsed)
+                with Page():
+                    yield Text("3 orders today.")
+    ```
+    """
 
     kind = "sidebar-inset"
 
@@ -180,6 +240,16 @@ class Sidebar(Node):
     plan). Group the items with `SidebarGroup("Platform", ...)`; `SidebarFooter(...)` pins the secondary navigation
     (Settings, Help) or a status card at the bottom. `menu=[MenuItem(...), ...]` turns the brand at the top into a
     button that opens those items (switch workspace, settings, about), as in the shadcn team switcher.
+
+    ```python
+    def view(s):
+        with Sidebar(title="Workspace", subtitle="Free plan", icon="layers", collapsed=s.collapsed):
+            with SidebarGroup("Platform"):
+                yield NavItem("Home", icon="house")
+                yield NavItem("Orders", icon="box", badge=3)
+            with SidebarFooter():
+                yield NavItem("Settings", icon="settings")
+    ```
     """
 
     kind = "sidebar"
@@ -239,7 +309,16 @@ class SidebarTrigger(Node):
 
 
 class SidebarGroup(Node):
-    """Group of sidebar items with a small label on top; the label disappears when the bar is collapsed."""
+    """Group of sidebar items with a small label on top; the label disappears when the bar is collapsed.
+
+    ```python
+    def view(s):
+        with Sidebar(title="Mail", icon="mail"):
+            with SidebarGroup("Folders"):
+                yield NavItem("Inbox", icon="inbox", badge=3)
+                yield NavItem("Archive", icon="archive")
+    ```
+    """
 
     kind = "sidebar-group"
 
@@ -248,7 +327,16 @@ class SidebarGroup(Node):
 
 
 class SidebarFooter(Node):
-    """Sidebar footer, pinned at the bottom (settings, shortcuts, a status card)."""
+    """Sidebar footer, pinned at the bottom (settings, shortcuts, a status card).
+
+    ```python
+    def view(s):
+        with Sidebar(title="Mail", icon="mail"):
+            yield NavItem("Inbox", icon="inbox")
+            with SidebarFooter():
+                yield NavItem("Settings", icon="settings")
+    ```
+    """
 
     kind = "sidebar-footer"
 
@@ -271,6 +359,16 @@ class NavItem(Node):
     `badge=3` (or text) shows a badge at the right of the label, a dot on the icon when the sidebar is collapsed,
     and goes into the accessible name ("Messages, 3"); `0`, `None` and `""` hide it.
     `tone="destructive"` (or `"warning"`, `"info"`, `"success"`) colors the icon and the badge.
+
+    ```python
+    def open_page(s, page):
+        s.page = page
+
+    def view(s):
+        with Sidebar(title="Mail", icon="mail"):
+            yield NavItem("Inbox", icon="inbox", badge=3, active=True)
+            yield NavItem("Sent", icon="send", on_click=open_page, value="sent")
+    ```
     """
 
     kind = "nav-item"
@@ -334,7 +432,18 @@ class BottomNav(Node):
 
 @dataclass(frozen=True, slots=True)
 class ScrollEvent:
-    """What `on_scroll` receives: `top` (px scrolled) and whether the area is at the start or the end."""
+    """What `on_scroll` receives: `top` (px scrolled) and whether the area is at the start or the end.
+
+    ```python
+    def scrolled(s, event):
+        if event.at_bottom:
+            s.reached_end = True
+
+    def view(s):
+        with Scroll(on_scroll=scrolled, height="12rem"):
+            yield Text("A long list goes here.")
+    ```
+    """
 
     top: int
     at_top: bool
@@ -357,6 +466,13 @@ class Scroll(Node):
 
     `on_scroll(state, event)` receives a `ScrollEvent` (`top`, `at_top`, `at_bottom`) while scrolling, at most
     every 100 ms, and at once when the area reaches the start or the end, or leaves them.
+
+    ```python
+    def view(s):
+        with Scroll(follow=True, height="12rem"):
+            for line in s.log:
+                yield Text(line, mono=True)
+    ```
     """
 
     kind = "scroll"
@@ -489,7 +605,14 @@ class Carousel(Node):
 
 
 class Collapsible(Node):
-    """Section that opens and closes with the native `<details>`. `open` accepts a field or a bool + `on_change=`."""
+    """Section that opens and closes with the native `<details>`. `open` accepts a field or a bool + `on_change=`.
+
+    ```python
+    def view(s):
+        with Collapsible(title="Advanced", open=s.advanced):
+            yield Input(s.webhook, label="Webhook URL")
+    ```
+    """
 
     kind = "collapsible"
 
@@ -507,7 +630,17 @@ class Collapsible(Node):
 
 
 class Accordion(Node):
-    """Group several `Collapsible` in a list with joined borders. `single=True`: only one section open at a time."""
+    """Group several `Collapsible` in a list with joined borders. `single=True`: only one section open at a time.
+
+    ```python
+    def view(s):
+        with Accordion(single=True, width="100%"):
+            with Collapsible(title="Can I return a product?", open=True):
+                yield Text("Within 7 days of delivery.", muted=True)
+            with Collapsible(title="When does it arrive?"):
+                yield Text("In 2 to 4 working days.", muted=True)
+    ```
+    """
 
     kind = "accordion"
 
@@ -519,6 +652,15 @@ class Separator(Node):
     """Dividing line, with an optional label. (The native menu `ardor.Separator` is another type.)
 
     `orientation="vertical"` makes a line at the container height (in a `Row`); the label only applies horizontally.
+
+    ```python
+    def view(s):
+        with Row():
+            yield Text("Draft")
+            yield Separator(orientation="vertical")
+            yield Text("Published")
+        yield Separator("This week")
+    ```
     """
 
     kind = "separator"
@@ -574,7 +716,17 @@ class PageHeader(Node):
 
 
 class StatusBar(Node):
-    """Status bar at the window bottom (counters, connection)."""
+    """Status bar at the window bottom (counters, connection).
+
+    ```python
+    def view(s):
+        with AppShell():
+            with SidebarInset():
+                with Page():
+                    yield Text("Main content.")
+            yield StatusBar(Text("3 orders"), Spacer(), Text("Online"))
+    ```
+    """
 
     kind = "statusbar"
 
@@ -583,7 +735,19 @@ class StatusBar(Node):
 
 
 class Toolbar(Node):
-    """Row of actions with `role=toolbar`; children are buttons and separators."""
+    """Row of actions with `role=toolbar`; children are buttons and separators.
+
+    ```python
+    def view(s):
+        yield Toolbar(
+            Button("Bold", icon="bold", variant="ghost", size="sm"),
+            Button("Italic", icon="italic", variant="ghost", size="sm"),
+            Separator(orientation="vertical"),
+            Button("Link", icon="link", variant="ghost", size="sm"),
+            label="Formatting",
+        )
+    ```
+    """
 
     kind = "toolbar"
 
@@ -598,6 +762,14 @@ class Breadcrumb(Node):
 
     An item may carry a menu as a third element, `(label, value, [MenuItem(...)])` (the sibling or child pages, say):
     a chevron after the label opens it as a `DropdownMenu` does, and each `MenuItem` has its own handler (or `to=`).
+
+    ```python
+    def open(s, path):
+        s.path = path
+
+    def view(s):
+        yield Breadcrumb([("Orders", "orders"), ("#1042", "orders/1042")], on_click=open)
+    ```
     """
 
     kind = "breadcrumb"
@@ -624,7 +796,16 @@ class Breadcrumb(Node):
 
 @dataclass(frozen=True, slots=True)
 class NavLink:
-    """`NavigationMenu` link: `on_click` receives `value=`; `description` shows below, in the panel."""
+    """`NavigationMenu` link: `on_click` receives `value=`; `description` shows below, in the panel.
+
+    ```python
+    def go(s, page):
+        s.page = page
+
+    def view(s):
+        yield NavigationMenu([NavLink("Documentation", go, "docs", "Guides and the API", icon="file-text")])
+    ```
+    """
 
     title: str
     on_click: Handler | None = None
@@ -636,7 +817,17 @@ class NavLink:
 
 @dataclass(frozen=True, slots=True)
 class NavGroup:
-    """`NavigationMenu` trigger that opens a panel of links."""
+    """`NavigationMenu` trigger that opens a panel of links.
+
+    ```python
+    def go(s, page):
+        s.page = page
+
+    def view(s):
+        guides = NavGroup("Get started", [NavLink("Installation", go, "install", "How to install ardor")])
+        yield NavigationMenu([guides, NavLink("Components", go, "components")])
+    ```
+    """
 
     title: str
     links: tuple[NavLink, ...] | list[NavLink] = ()
@@ -673,7 +864,14 @@ class NavigationMenu(Node):
 
 
 class AspectRatio(Node):
-    """Box that keeps its aspect ratio (`16/9` by default) as the width changes."""
+    """Box that keeps its aspect ratio (`16/9` by default) as the width changes.
+
+    ```python
+    def view(s):
+        with AspectRatio(ratio=4 / 3, width="100%"):
+            yield Image("assets/images/cover.png", alt="Cover", fit="cover")
+    ```
+    """
 
     kind = "aspect"
 

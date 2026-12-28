@@ -23,7 +23,16 @@ type Decision = Literal["accepted", "rejected"]
 
 
 class DiffHunk(NamedTuple):
-    """A block of changes. Starts are 1-based file lines; with 0 lines the start is the line before (0 at the top)."""
+    """A block of changes. Starts are 1-based file lines; with 0 lines the start is the line before (0 at the top).
+
+    ```python
+    def accept(s, hunk):
+        s.resolved = {**s.resolved, hunk.index: "accepted"}
+
+    def view(s):
+        yield Diff("limit = 10;\\n", "limit = 20;\\n", language="js", on_accept=accept, resolved=s.resolved)
+    ```
+    """
 
     index: int
     old_start: int
@@ -33,7 +42,16 @@ class DiffHunk(NamedTuple):
 
 
 class DiffLine(NamedTuple):
-    """A line of the old or the new text: `line` is the 1-based file line."""
+    """A line of the old or the new text: `line` is the 1-based file line.
+
+    ```python
+    def comment(s, line):
+        s.comments = (*s.comments, DiffComment(line.side, line.line, "Please clarify this."))
+
+    def view(s):
+        yield Diff("limit = 10;\\n", "limit = 20;\\n", language="js", on_comment=comment)
+    ```
+    """
 
     side: Side
     line: int
@@ -41,7 +59,14 @@ class DiffLine(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class DiffComment:
-    """A comment under a line. `text` is escaped, or Markdown (the lib's sanitised one) with `markdown=True`."""
+    """A comment under a line. `text` is escaped, or Markdown (the lib's sanitised one) with `markdown=True`.
+
+    ```python
+    def view(s):
+        notes = (DiffComment("new", 2, "Why **20**?", author="Ada", time="10:42", markdown=True),)
+        yield Diff("limit = 10;\\n", "limit = 20;\\n", language="js", comments=notes)
+    ```
+    """
 
     side: Side
     line: int
@@ -130,7 +155,13 @@ def threads(comments: Iterable[DiffComment], old_lines: int, new_lines: int) -> 
 
 def apply_hunks(before: str, after: str, accepted: Iterable[int]) -> str:
     """`before` with only the `accepted` hunks applied (the others stay as they were). Accepting all of them gives
-    `after` exactly, with nothing accepted `before`; a last line that gets more text after it gets its break."""
+    `after` exactly, with nothing accepted `before`; a last line that gets more text after it gets its break.
+
+    ```python
+    def view(s):
+        yield Code(apply_hunks("a = 1\\nb = 2\\n", "a = 1\\nb = 3\\nc = 4\\n", accepted=(0,)), lang="python")
+    ```
+    """
     old, new = before.splitlines(), after.splitlines()
     steps = changes(old, new)
     ids = hunk_ids(steps)
