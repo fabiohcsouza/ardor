@@ -678,14 +678,21 @@ def page_width(page: Page) -> dict[str, Any]:
     """A compact page lines its children up on one column, inside a `lazy` too, and a badge stays at its left."""
     left = "Math.round(document.querySelector('[data-key={}]').getBoundingClientRect().left)"
     wide = "Math.round(document.querySelector('[data-key={}]').getBoundingClientRect().width)"
-    page.until(f"{wide.format('card')} === 768", timeout=5)
+    page.until(f"{wide.format('card')} === 640", timeout=5)
     page.until(f"{left.format('badge')} === {left.format('card')}", timeout=5)
-    page.until(f"{wide.format('late')} === 768 && {left.format('late')} === {left.format('card')}", timeout=5)
-    page.until(f"{wide.format('table')} === 768 && {wide.format('grid')} === 768", timeout=5)
-    page.until(f"{wide.format('menu')} === 768 && {left.format('menu')} === {left.format('card')}", timeout=5)
+    page.until(f"{wide.format('late')} === 640 && {left.format('late')} === {left.format('card')}", timeout=5)
+    page.until(f"{wide.format('table')} === 640 && {wide.format('grid')} === 640", timeout=5)
+    page.until(f"{wide.format('menu')} === 640 && {left.format('menu')} === {left.format('card')}", timeout=5)
+    page.until(f"{wide.format('full')} === 640 && {wide.format('sized')} === 640", timeout=5)
+    page.until(f"{wide.format('narrowest')} === 300 && {wide.format('wider')} === 640", timeout=5)
+    switch = "Math.round(document.querySelector('.ui-switch-row').getBoundingClientRect().width)"
+    page.until(f"{switch} === 640", timeout=5)
     box = "document.querySelector('.ui-page')"
     page.until(f"{box}.scrollWidth === {box}.clientWidth", timeout=5)
     default = "[...document.querySelectorAll('.page_width > .ui-look-option')].find(o => o.textContent === 'Default')"
+    page.js(box + ".style.width = '420px'; true")
+    page.until(f"{box}.scrollWidth === {box}.clientWidth", timeout=5)
+    page.js(box + ".style.width = ''; true")
     page.js(default + ".click(); true")
     page.until("getComputedStyle(document.querySelector('[data-key=slides]')).marginLeft === '48px'", timeout=5)
     return {}
@@ -712,6 +719,11 @@ def narrow_view(s):
         yield Table([{"name": "app.py"}], [TableColumn("name", "Name")], key="table")
         yield DataGrid([{"id": "1", "name": "app.py"}], [GridColumn("name", "Name")], key="grid")
         yield Carousel(Card("One"), key="slides")
+        yield Switch(True, "Sync", description="Every hour", key="switch")
+        yield Card("Full", width="100%", key="full")
+        yield Column(Card("x"), max_width=300, key="narrowest")
+        yield Column(Card("x"), max_width="80rem", key="wider")
+        yield Table([{"name": "app.py"}], [TableColumn("name", "Name")], width="60rem", key="sized")
         with ContextMenu(items=[MenuItem("Copy")]):
             yield Card("Menu", key="menu")
         yield lazy(lambda: [Card("Later", key="late"), Card("Last")], key="more")

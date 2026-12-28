@@ -165,7 +165,7 @@ ACCENTS: dict[str, float] = {
 }
 RADII = (0.0, 0.3, 0.5, 0.625, 0.75, 1.0)
 SCALES = (90, 100, 110, 125)
-WIDTHS = {"compact": "48rem", "default": "72rem", "large": ""}  # widest a Page's content gets
+WIDTHS = {"compact": "40rem", "default": "var(--page-width,72rem)", "large": ""}  # widest a Page's content gets
 _GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
 
 
@@ -173,7 +173,8 @@ _GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
 class Look:
     """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%), page width and animations.
 
-    `width="large"` (the whole window) is the start; `compact` and `default` center the content of every `Page`.
+    `width="large"` (the whole window) is the start; `compact` (40rem) and
+    `default` center the content of every `Page`; an app sets its own `default` with `--page-width` in its CSS.
 
     ```python
     class Settings(State):
@@ -230,8 +231,14 @@ def _page_width(width: str) -> tuple[str, str]:
     side = f"max(0px,(100% - {width})/2)"
     full = ",".join(f".ui-{name}" for name in _FULL_WIDTH)
     carousel = ",".join(f"{page}.ui-carousel" for page in pages)  # its arrows live in its own margin
+    # a width given by the app is capped whatever the component's own limit says; its own `max_width` stays, and
+    # there `width:100%` (Row, Column) gives way to the margins
+    own = '[style*="max-width:"]'
+    sized = f':is({kids}):is([style^="width:"],[style*="; width:"]):not({own},{keep})'
+    fill = f':is({kids}){own}:is([style^="width: 100%"],[style*="; width: 100%"])'
     margins = (
-        f"{item}{{margin-inline:{side}!important}}{carousel}{{margin-inline:max(3rem,(100% - {width})/2)!important}}"
+        f"{item}{{margin-inline:{side}!important;max-width:{width}}}{sized}{{max-width:min({width},100%)!important}}{fill}{{width:auto!important}}"
+        f"{carousel}{{margin-inline:max(3rem,(100% - {width})/2)!important}}"
     )
     return margins, f"@layer components{{:is({kids}):is({full}){{width:auto}}}}"
 

@@ -184,7 +184,7 @@ def test_app_icon_is_kept_as_a_full_path_and_a_missing_file_is_refused(tmp_path)
 
 def test_page_width_limits_page_content_only_when_set():
     assert "max-width" not in look_css(Look())  # large: the whole window, as before
-    assert "(100% - 48rem)/2" in look_css(Look(width="compact"))
+    assert "(100% - 40rem)/2" in look_css(Look(width="compact"))
     assert _clean_look({"width": "default"}) == Look(width="default")
     with pytest.raises(ValueError, match="not in options"):
         _clean_look({"width": "huge"})

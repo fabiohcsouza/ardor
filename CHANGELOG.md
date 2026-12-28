@@ -7,7 +7,8 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 ### Added
 
 - `Look.width` (`compact`, `default`, `large`): a Page width row in the `Appearance` panel, under Scale. It limits the
-  content of every `Page`; the start is `large`, the whole window. New labels: `width`, `compact` and `large`.
+  content of every `Page`: `compact` is 40rem, `default` is `--page-width` (72rem if unset) and the start is `large`,
+  the whole area. New labels: `width`, `compact` and `large`.
 - A code example in the docstring of every public class and function.
 
 ## 0.0.69 (2026-12-27)
