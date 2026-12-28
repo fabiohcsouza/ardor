@@ -43,7 +43,8 @@ def sidepanel_tools(s):
 def sidepanel_doc(s):
     yield page(
         "SidePanel",
-        "A side panel with a drag handle: only it changes width, without wrapping the page in a `Resizable`.",
+        "A side panel with a drag handle: only it changes width, without wrapping the page in a `Resizable`. "
+        "For a movable window that floats over the page, opened from a `Fab`, see `FloatingPanel`.",
         demo(
             sidepanel_basic,
             "Default",

@@ -33,6 +33,11 @@ class OverlayState(State):
     panel: bool = False
     panel_size: str = "md"
     lock_sheet: bool = False
+    floating: bool = False
+    floating_reply: str = ""
+    floating_sized: bool = False
+    floating_controlled: bool = False
+    floating_closes: int = 0
 
     def open_big(self, size: str) -> None:
         self.big_size = size
@@ -51,6 +56,19 @@ class OverlayState(State):
     def open_panel(self, size: str) -> None:
         self.panel_size = size
         self.panel = True
+
+    def toggle_floating(self) -> None:
+        self.floating = not self.floating
+
+    def toggle_floating_sized(self) -> None:
+        self.floating_sized = not self.floating_sized
+
+    def toggle_floating_controlled(self) -> None:
+        self.floating_controlled = not self.floating_controlled
+
+    def hide_floating(self) -> None:
+        self.floating_controlled = False
+        self.floating_closes += 1
 
     def open_lock_sheet(self) -> None:
         self.lock_sheet = True
