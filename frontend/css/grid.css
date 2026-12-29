@@ -69,6 +69,39 @@
   .ui-grid-row.checked {
     --row-bg: color-mix(in oklab, var(--primary) 6%, var(--card));
   }
+  .ui-grid-row[data-tone="secondary"],
+  .ui-grid-cell[data-tone="secondary"] {
+    --tone: var(--secondary);
+  }
+  .ui-grid-row[data-tone="outline"],
+  .ui-grid-cell[data-tone="outline"] {
+    --tone: var(--muted-foreground);
+  }
+  .ui-grid-row[data-tone="success"],
+  .ui-grid-cell[data-tone="success"] {
+    --tone: var(--success);
+  }
+  .ui-grid-row[data-tone="warning"],
+  .ui-grid-cell[data-tone="warning"] {
+    --tone: var(--warning);
+  }
+  .ui-grid-row[data-tone="destructive"],
+  .ui-grid-cell[data-tone="destructive"] {
+    --tone: var(--destructive);
+  }
+  .ui-grid-row[data-tone="info"],
+  .ui-grid-cell[data-tone="info"] {
+    --tone: var(--info);
+  }
+  .ui-grid-row[data-tone] {
+    --row-bg: color-mix(in oklab, var(--tone) 12%, var(--card));
+  }
+  .ui-grid-row[data-tone]:hover {
+    --row-bg: color-mix(in oklab, var(--tone) 16%, var(--card));
+  }
+  .ui-grid-row[data-tone].checked {
+    --row-bg: color-mix(in oklab, var(--tone) 14%, var(--card));
+  }
   .ui-grid-head-cell,
   .ui-grid-cell {
     position: relative;
@@ -81,9 +114,36 @@
     border-right: 1px solid var(--border);
     background-color: var(--row-bg, var(--card));
   }
+  .ui-grid-cell[data-tone] {
+    background-color: color-mix(in oklab, var(--tone) 16%, var(--row-bg, var(--card)));
+  }
   .ui-grid-checkcell {
     justify-content: center;
+    gap: 0.125rem;
     padding: 0;
+  }
+  .ui-grid-handle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: grab;
+    touch-action: manipulation;
+  }
+  .ui-grid-handle:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
+  }
+  .ui-grid-handle:active {
+    cursor: grabbing;
   }
   /* the checkbox column and the first column stay pinned when scrolling sideways */
   .ui-grid-head > :nth-child(-n + 2),
@@ -176,6 +236,49 @@
   }
   .ui-grid-cell.type-checkbox {
     justify-content: center;
+  }
+  .ui-grid-stars {
+    gap: 0;
+  }
+  .ui-grid-star {
+    padding: 0.0625rem;
+    cursor: default;
+  }
+  .ui-grid-progress {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+  }
+  .ui-grid-progress > .ui-progress {
+    flex: 1;
+    min-width: 2rem;
+  }
+  .ui-grid-progress-text {
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-grid-rating-pop {
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.375rem;
+  }
+  .ui-grid-rating-clear {
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-grid-rating-clear:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
   }
   /* a read-only column beside editable ones is muted; a grid with no editing at all keeps the normal text */
   .ui-grid-table:not([aria-readonly="true"]) .ui-grid-cell[aria-readonly="true"] {
@@ -324,5 +427,13 @@
     right: 0;
     left: 0;
     content-visibility: visible;
+  }
+  .ui-grid-table .ui-grid-row.dragging {
+    position: relative;
+    z-index: 5;
+    box-shadow: var(--shadow-md);
+  }
+  .ui-datagrid.reordering .ui-grid-row:not(.dragging) {
+    transition: transform var(--duration-base) var(--ease-out);
   }
 }

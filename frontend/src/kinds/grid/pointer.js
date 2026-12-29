@@ -34,7 +34,8 @@ function gridClick(el, ev) {
   const col = el._cols[cell._c];
   if (col.type === "url" && (ev.ctrlKey || ev.metaKey)) gridOpenLink(el, cell._r, cell._c);
   else if (col.type === "checkbox" && ev.target.closest(".ui-grid-box")) gridToggle(el);
-  else if ((col.type === "select" || col.type === "multi") && cell._again) gridEdit(el, cell._r, cell._c);
+  else if ((col.type === "select" || col.type === "multi" || col.type === "rating") && cell._again)
+    gridEdit(el, cell._r, cell._c);
   cell._again = false;
 }
 
@@ -78,5 +79,47 @@ function gridMenu(el, ev) {
   item.focus();
 }
 
+// ---------------------------------------------------------------- row handle
+
+function gridRowDrag(el, rowEl, ev) {
+  if (ev.button !== 0 || el._editing || el._win) return;
+  const rows = el._rowEls.filter(Boolean);
+  const from = rows.indexOf(rowEl);
+  if (from < 0 || rows.length < 2) return;
+  const boxes = rows.map((row) => row.getBoundingClientRect());
+  const me = boxes[from];
+  const id = el._rows[from]?.id;
+  const step = me.height;
+  let to = from;
+  const start = () => {
+    el.classList.add("reordering");
+    rowEl.classList.add("dragging");
+  };
+  const move = (e) => {
+    if (!el.isConnected) return;
+    const dy = e.clientY - ev.clientY;
+    rowEl.style.transform = `translateY(${dy}px)`;
+    const cy = me.top + me.height / 2 + dy;
+    let count = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (i !== from && boxes[i].top + boxes[i].height / 2 < cy) count++;
+    }
+    to = count;
+    rows.forEach((row, i) => {
+      if (i === from) return;
+      const shift = (to < from && i >= to && i < from ? step : 0) + (to > from && i > from && i <= to ? -step : 0);
+      row.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const end = (dropped) => {
+    el.classList.remove("reordering");
+    rowEl.classList.remove("dragging");
+    for (const row of rows) row.style.transform = "";
+    // rows replaced by Python during the drag: `from` may name another row now, so the drop is ignored
+    if (dropped && to !== from && el._rows[from]?.id === id) gridMoveRow(el, from, to);
+  };
+  UI.drag.track(ev, { start, move, end });
+}
+
 // used by grid.js: Biome looks at one file at a time and would flag them as unused
-UI.gridPointer = { down: gridPointer, click: gridClick, menu: gridMenu };
+UI.gridPointer = { down: gridPointer, click: gridClick, menu: gridMenu, rowDrag: gridRowDrag };

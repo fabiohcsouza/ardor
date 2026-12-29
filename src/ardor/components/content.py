@@ -353,7 +353,9 @@ class Markdown(Node):
     """Markdown text: `#`–`####` headings, paragraphs, **bold**, *italic*, `code`, ```lang blocks,
     `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text.
     A backslash before ASCII punctuation makes it literal: escape text the app did not write with it.
-    Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`).
+    Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`). Ctrl+F finds text in the
+    rendered blocks once they have focus or a selection, or after a click in them (with nothing inside focused or
+    selected it does not take the shortcut): the matches are highlighted and Enter and Shift+Enter step through them.
 
     ```python
     def view(s):

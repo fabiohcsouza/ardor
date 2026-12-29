@@ -6,7 +6,7 @@ import base64
 from datetime import date, timedelta
 from typing import Any
 
-from ardor import GanttTask, KanbanCard, KanbanColumn, Shape, snap_connectors
+from ardor import GanttTask, KanbanCard, KanbanColumn, KanbanLane, Shape, snap_connectors
 from ardor.components.whiteboard.whiteboard import ShapeType
 
 SPRINT = (
@@ -30,6 +30,35 @@ SPRINT = (
         (
             KanbanCard("f1", "Set up CI", "Python and OS matrix.", "Ready", "success"),
             KanbanCard("f2", "Dark theme"),
+        ),
+    ),
+)
+
+LANES = (KanbanLane("high", "High"), KanbanLane("low", "Low"))
+
+SPRINT_LANES = (
+    KanbanColumn(
+        "todo",
+        "To do",
+        (
+            KanbanCard(
+                "t1", "Design the login screen", "Sketch in Figma, with the error state.", "Design", "info", "high"
+            ),
+            KanbanCard("t2", "Migrate the orders table", "New indexes and backfill.", "Database", "outline", "high"),
+            KanbanCard("t3", "Write the getting started guide", lane="low"),
+        ),
+    ),
+    KanbanColumn(
+        "doing",
+        "In progress",
+        (KanbanCard("d1", "Payments API", "Webhook and signature check.", "Urgent", "destructive", "low"),),
+    ),
+    KanbanColumn(
+        "done",
+        "Done",
+        (
+            KanbanCard("f1", "Set up CI", "Python and OS matrix.", "Ready", "success", "high"),
+            KanbanCard("f2", "Dark theme", lane="high"),
         ),
     ),
 )

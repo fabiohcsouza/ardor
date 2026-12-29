@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, get_args
+from typing import Any, Literal, Self, get_args
 
 from ..effects.effects import current_page, go, is_current
 from ..icons import icon_svg
@@ -240,6 +240,9 @@ class Sidebar(Node):
     plan). Group the items with `SidebarGroup("Platform", ...)`; `SidebarFooter(...)` pins the secondary navigation
     (Settings, Help) or a status card at the bottom. `menu=[MenuItem(...), ...]` turns the brand at the top into a
     button that opens those items (switch workspace, settings, about), as in the shadcn team switcher.
+    Collapsed, a `SidebarGroup` keeps only its `NavItem` and `NavAction` children; wider children hide, or the group
+    shows its `collapsed=(NavItem(...), ...)` icons in their place. The footer keeps icon-only buttons, the
+    `SidebarTrigger` and avatars; its other content hides.
 
     ```python
     def view(s):
@@ -308,22 +311,55 @@ class SidebarTrigger(Node):
         self.on("change", on_change or setter)
 
 
+class _SidebarRail(Node):
+    """The `collapsed=` children of a `SidebarGroup`, shown only while the sidebar is collapsed."""
+
+    kind = "sidebar-rail"
+
+
 class SidebarGroup(Node):
     """Group of sidebar items with a small label on top; the label disappears when the bar is collapsed.
 
+    Collapsed, only `NavItem` and `NavAction` children stay (as centered icons with a tooltip); any other child,
+    such as a `Select` or `Input`, is hidden. `collapsed=(NavItem(...), ...)` is what the group shows in the rail in
+    place of those wider children.
+
     ```python
     def view(s):
-        with Sidebar(title="Mail", icon="mail"):
+        with Sidebar(title="Library", icon="book-open", collapsed=True):
+            with SidebarGroup(
+                "Space", collapsed=(NavItem("Books", icon="book-open"), NavItem("Work", icon="briefcase"))
+            ):
+                yield Select("books", [("books", "Books"), ("work", "Work")])
             with SidebarGroup("Folders"):
-                yield NavItem("Inbox", icon="inbox", badge=3)
+                yield NavItem("Reading list", icon="bookmark")
                 yield NavItem("Archive", icon="archive")
     ```
     """
 
     kind = "sidebar-group"
 
-    def __init__(self, label: str | None = None, *children: Any, **props: Any) -> None:
-        super().__init__(*children, label=label, **props)
+    def __init__(self, label: str | None = None, *children: Any, collapsed: Sequence[Node] = (), **props: Any) -> None:
+        items = tuple(collapsed)
+        for item in items:
+            if not isinstance(item, (NavItem, NavAction)):
+                raise ValueError("SidebarGroup: collapsed children must be NavItem or NavAction")
+        super().__init__(*children, label=label, rail=True if items else None, **props)
+        self._rail = _SidebarRail(*items) if items else None
+        if self._rail is not None:
+            self.children.append(self._rail)
+
+    def __enter__(self) -> Self:
+        if self._rail is not None:
+            self.children.remove(self._rail)
+        return super().__enter__()
+
+    def __exit__(self, *exc: object) -> None:
+        try:
+            super().__exit__(*exc)
+        finally:
+            if self._rail is not None and self._rail not in self.children:
+                self.children.append(self._rail)
 
 
 class SidebarFooter(Node):

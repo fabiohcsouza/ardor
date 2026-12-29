@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ..grid import MAX_WIDTH
+from ..grid.grid import MAX_WIDTH
 from .fields import DataField
 
 type ViewKind = Literal["table", "board", "list", "gallery", "calendar", "timeline", "form", "chart"]
@@ -26,7 +26,7 @@ SCALES = ("day", "week", "month")
 CHARTS = ("bar", "line", "area", "pie")
 AGGS = ("sum", "avg", "min", "max", "count")
 BUCKETS = ("day", "week", "month", "year")
-NUMERIC = ("number", "money", "rollup", "formula")
+NUMERIC = ("number", "money", "rollup", "formula", "rating", "progress")
 COUNT = "count"  # the `y` that counts rows instead of reading a field
 
 
@@ -48,7 +48,9 @@ class ViewSpec:
     """One way to show the rows of a `DataView`. `kind` is `table`, `board`, `list`, `gallery` or `calendar`.
 
     `group_by`: the select (or single relation) field that makes the board columns, and the list groups (a list may
-    leave it empty). `cover`: the field with the image of a gallery card. `date`: the date field of the calendar.
+    leave it empty). `swimlane_by`: a second select (or single relation) field for the board's swimlane rows (a
+    different field from `group_by`). `cover`: the field with the image of a gallery card. `date`: the date field of
+    the calendar.
     `fields`: the fields a card or a row shows besides the title (default: the first few); in a form, the fields it
     asks for (default: all the stored ones). `label` names the tab.
 
@@ -89,6 +91,7 @@ class ViewSpec:
     agg: str = "sum"
     series: str = ""
     bucket: str = "month"
+    swimlane_by: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in VIEW_ICONS:
@@ -130,9 +133,22 @@ class ViewSpec:
             )
         if self.kind == "board" and not self.group_by:
             raise ValueError("a board view needs group_by=")
+        self._check_swimlane(by_name)
         if self.kind == "calendar" and (not self.date or by_name[self.date].type != "date"):
             raise ValueError("a calendar view needs date= with a date field")
         self._check_kind(by_name)
+
+    def _check_swimlane(self, by_name: dict[str, DataField]) -> None:
+        if not self.swimlane_by:
+            return
+        if self.kind != "board":
+            raise ValueError("swimlane_by is for board views")
+        if self.swimlane_by == self.group_by:
+            raise ValueError("a board view needs a different field for swimlane_by=")
+        if not groupable(by_name[self.swimlane_by]):
+            raise ValueError(
+                f"view 'board': cannot swimlane by {self.swimlane_by!r} (use a select or a single relation)"
+            )
 
     def _check_names(self, by_name: dict[str, DataField]) -> None:
         for name in (
@@ -142,6 +158,7 @@ class ViewSpec:
             self.series,
             self.y if self.y != COUNT else "",
             self.group_by,
+            self.swimlane_by,
             self.cover,
             self.date,
             *self.fields,

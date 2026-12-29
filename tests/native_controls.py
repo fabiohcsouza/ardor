@@ -20,6 +20,7 @@ from native_driver import Page
 from ardor import (
     App,
     Appearance,
+    Avatar,
     Badge,
     BarChart,
     Block,
@@ -55,6 +56,9 @@ from ardor import (
     Select,
     Shape,
     Sidebar,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarTrigger,
     SidePanel,
     Slider,
     Sortable,
@@ -773,6 +777,167 @@ def floating_panel(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Picker(State):
+    model: str = "big"
+
+
+def picker_view(s: Picker):
+    yield Combobox(Picker.model, [("big", "big model"), ("small", "small model")], key="combo")
+    yield Text(s.model, key="model")
+
+
+def combobox_click_selects_label(page: Page) -> dict[str, Any]:
+    """A mouse click selects the label, so typing starts a new search; picking an option selects its label too."""
+    inp = "document.querySelector('[data-key=combo] input')"
+    opts = "document.querySelectorAll('[data-key=combo] .ui-option')"
+    page.until(inp)
+    assert page.js(f"{inp}.value") == "big model"
+    page.js(f"""(() => {{
+      const el = {inp};
+      el.focus();
+      el.setSelectionRange(1, 1);  // the caret the mouseup leaves in the label
+      el.dispatchEvent(new MouseEvent('click', {{bubbles: true}}));
+    }})(); true""")
+    page.until(f"{opts}.length === 2", timeout=5)
+    assert page.js(f"[{inp}.selectionStart, {inp}.selectionEnd]") == [0, len("big model")]
+    assert page.js("document.execCommand('insertText', false, 'small')")
+    page.until(f"{opts}.length === 1 && {opts}[0].textContent.includes('small model')", timeout=5)
+    assert page.js(f"{inp}.value") == "small"
+    page.js(f"{opts}[0].dispatchEvent(new MouseEvent('click', {{bubbles: true}})); true")
+    page.until("document.querySelector('[data-key=model]').textContent === 'small'", timeout=5)
+    page.until("document.querySelector('[data-key=combo] .ui-select-popup').hidden", timeout=5)
+    assert page.js(f"[{inp}.value, {inp}.selectionStart, {inp}.selectionEnd]") == ["small model", 0, len("small model")]
+    assert page.js("document.execCommand('insertText', false, 'b')")  # replaces the label, opens a new search
+    page.until(f"{opts}.length === 1 && {opts}[0].textContent.includes('big model')", timeout=5)
+    assert page.js(f"{inp}.value") == "b"
+    return {}
+
+
+class Collapsed(State):
+    collapsed: bool = False
+    space: str = "books"
+
+
+def collapsed_view(s: Collapsed):
+    with Row(height=520, width=760, align="start"):
+        with Sidebar(title="Library", subtitle="v1", icon="book-open", collapsed=s.collapsed, key="bar"):
+            with SidebarGroup("Space", key="wide-group"):
+                yield Select(s.space, [("books", "Books"), ("work", "Work")], key="space")
+                yield NavItem("Catalog", icon="inbox", key="wide-nav")
+                yield NavAction(
+                    NavItem("Requests", icon="bell"),
+                    Button("", icon="ellipsis", variant="ghost", size="sm", tooltip="More"),
+                    key="wide-action",
+                )
+                yield lazy(
+                    lambda: [
+                        NavItem("Loans", icon="bookmark", key="group-frag-nav"),
+                        Text("Hidden group fragment", key="group-frag-text"),
+                    ],
+                    key="group-frag",
+                )
+            with SidebarGroup(
+                "Switch",
+                collapsed=(
+                    NavItem("Books", icon="book-open", key="rail-books"),
+                    NavItem("Work", icon="briefcase", key="rail-work"),
+                ),
+                key="rail-group",
+            ):
+                yield Input("", type="search", placeholder="Search", key="search")
+            with SidebarFooter(key="foot"):
+                yield NavItem("Settings", icon="settings", key="foot-nav")
+                yield Button("", icon="plus", variant="ghost", size="sm", tooltip="Add", key="foot-add")
+                yield SidebarTrigger(Collapsed.collapsed, key="foot-trigger")
+                yield Avatar(name="Ada Lovelace", key="foot-avatar")
+                yield Text("Status card", key="foot-text")
+            yield lazy(
+                lambda: [
+                    NavItem("Help", icon="circle-help", key="body-frag-nav"),
+                    Text("Hidden body fragment", key="body-frag-text"),
+                    lazy(lambda: [NavItem("About", icon="info", key="nested-frag-nav")], key="nested-frag"),
+                ],
+                key="body-frag",
+            )
+        with Column(gap=2):
+            yield SidebarTrigger(Collapsed.collapsed, key="header-trigger")
+            yield Text(str(s.collapsed), key="state")
+
+
+def sidebar_collapsed_children(page: Page) -> dict[str, Any]:
+    """Collapsed, a sidebar hides wide group content, shows the group's rail icons and keeps compact footer controls."""
+    page.until("document.querySelector('[data-key=bar]')")
+    window = """(key) => {
+      const el = document.querySelector(`[data-key=${key}]`);
+      const box = el?.getBoundingClientRect();
+      return !!box && box.width > 0 && box.height > 0 && getComputedStyle(el).display !== 'none';
+    }"""
+    page.js(f"window.shown = {window}; true")
+
+    def seen(key: str) -> bool:
+        return page.js(f"shown({json.dumps(key)})")
+
+    assert [seen(k) for k in ("space", "wide-nav", "wide-action", "search", "foot-text")] == [True] * 5
+    assert [
+        seen(k) for k in ("group-frag-nav", "group-frag-text", "body-frag-nav", "body-frag-text", "nested-frag-nav")
+    ] == [True] * 5
+    assert not seen("rail-books")
+    assert not seen("rail-work")
+    page.click("[data-key=header-trigger]")
+    page.until("document.querySelector('[data-key=bar]').classList.contains('collapsed')", timeout=5)
+    page.until("document.querySelector('[data-key=state]').textContent === 'True'", timeout=5)
+    page.until("Math.round(document.querySelector('[data-key=bar]').getBoundingClientRect().width) === 48", timeout=5)
+    assert [seen(k) for k in ("space", "search", "foot-text", "group-frag-text", "body-frag-text")] == [False] * 5
+    assert [
+        seen(k)
+        for k in (
+            "wide-nav",
+            "wide-action",
+            "rail-books",
+            "rail-work",
+            "group-frag-nav",
+            "body-frag-nav",
+            "nested-frag-nav",
+        )
+    ] == [True] * 7
+    assert [seen(k) for k in ("foot-nav", "foot-add", "foot-trigger", "foot-avatar")] == [True] * 4
+    bar = "document.querySelector('[data-key=bar]')"
+    assert page.js("document.querySelector('.ui-sidebar-title').getBoundingClientRect().width") == 0
+    assert page.js("document.querySelector('.ui-sidebar-logo').getBoundingClientRect().width") > 0
+    inside = page.js(f"""(() => {{
+      const outer = {bar}.getBoundingClientRect();
+      const keys = ['wide-nav', 'wide-action', 'rail-books', 'rail-work',
+                    'foot-nav', 'foot-add', 'foot-trigger', 'foot-avatar',
+                    'group-frag-nav', 'body-frag-nav', 'nested-frag-nav'];
+      return keys.map((key) => {{
+        const el = document.querySelector(`[data-key=${{key}}]`);
+        const box = el.getBoundingClientRect();
+        const center = Math.abs((box.left + box.right - outer.left - outer.right) / 2);
+        return [key, box.width, center, box.left >= outer.left && box.right <= outer.right, el.dataset.label || ''];
+      }});
+    }})()""")
+    for name, width, center, fits, _ in inside:
+        assert width <= 32, (name, width)
+        assert center <= 1, (name, center)  # centered in the 3rem rail
+        assert fits, name  # not overflowing it
+    labels = {row[0]: row[4] for row in inside}
+    assert labels["rail-books"] == "Books"
+    assert labels["rail-work"] == "Work"
+    page.js("document.querySelector('[data-key=rail-books]').focus(); true")
+    page.until(
+        "getComputedStyle(document.querySelector('[data-key=rail-books]'), '::after').content.includes('Books')",
+        timeout=3,
+    )
+    page.js("document.activeElement.blur(); true")
+    page.click("[data-key=header-trigger]")
+    page.until("document.querySelector('[data-key=state]').textContent === 'False'", timeout=5)
+    page.until("!document.querySelector('[data-key=bar]').classList.contains('collapsed')", timeout=5)
+    assert [seen(k) for k in ("space", "search", "foot-text", "group-frag-text", "body-frag-text")] == [True] * 5
+    assert not seen("rail-books")
+    assert not seen("rail-work")
+    return {}
+
+
 class Narrow(State):
     look: Look = Look(width="compact")
 
@@ -812,6 +977,8 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "gaps": lambda: App(Dock(), gaps_view),
     "float-chat": lambda: App(FloatChat(), float_chat_view),
     "narrow": lambda: App(Narrow(), narrow_view),
+    "picker": lambda: App(Picker(), picker_view),
+    "collapsed": lambda: App(Collapsed(), collapsed_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
@@ -833,6 +1000,8 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "look-gaps": ("gaps", look_gaps),
     "page-width": ("narrow", page_width),
     "long-menu": ("long-menu", long_menu),
+    "combobox-click-selects-label": ("picker", combobox_click_selects_label),
+    "sidebar-collapsed-children": ("collapsed", sidebar_collapsed_children),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
 

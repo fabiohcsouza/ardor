@@ -10,17 +10,31 @@ from urllib.parse import urlsplit
 
 from ..l10n import pick, t
 from ..tree import Node, Text
-from .content import Avatar, Badge, Icon, Link
+from .content import Avatar, Badge, Icon, Link, Progress, Tone
 from .dataview.fields import DataField, FieldType
 from .form import Button, Checkbox, Input
+from .grid.grid import GridOption, normalize_kept_options, option_specs
 from .layout import Column, Row
-from .pickers import Combobox, DatePicker, Select
+from .pickers import Combobox, DatePicker, Rating, Select
 
 type Handler = Callable[..., Any]
-type PropertyType = Literal["text", "number", "date", "checkbox", "select", "multiselect", "person", "url"]
+type PropertyType = Literal[
+    "text", "number", "date", "checkbox", "select", "multiselect", "person", "url", "rating", "progress"
+]
 
 __all__ = ["PROPERTY_TYPES", "Properties", "Property"]
-PROPERTY_TYPES = ("text", "number", "date", "checkbox", "select", "multiselect", "person", "url")
+PROPERTY_TYPES = (
+    "text",
+    "number",
+    "date",
+    "checkbox",
+    "select",
+    "multiselect",
+    "person",
+    "url",
+    "rating",
+    "progress",
+)
 _ICONS = {
     "text": "type",
     "number": "hash",
@@ -30,6 +44,8 @@ _ICONS = {
     "multiselect": "tags",
     "person": "user",
     "url": "link",
+    "rating": "star",
+    "progress": "gauge",
 }
 URL_SCHEMES = ("http", "https", "mailto")
 MAX_URL = 2048  # characters of a url value
@@ -54,8 +70,10 @@ class Property:
     """One property: `name` (a Python name, the key of `values`), `label`, `type` and, for `select`, `multiselect` and
     `person`, the `options` (the people are the options of `person`). `icon` is a Lucide name (the type has a default).
 
-    The value is checked by `DataField` (the same types and rules as `DataView`); `person` is a `select` of names
-    and `url` a text that must be an `http`, `https` or `mailto` address. `editable=False` makes one row read-only.
+    The value is checked by `DataField` (the same types and rules as `DataView`, including `rating` and `progress`
+    with `max`); `person` is a `select` of names and `url` a text that must be an `http`, `https` or `mailto`
+    address. An option is its text or a `(text, tone)` pair, with a tone from `Tone`. `editable=False` makes one
+    row read-only.
 
     ```python
     def view(s):
@@ -70,16 +88,21 @@ class Property:
     name: str
     label: str | None = None
     type: PropertyType = "text"
-    options: tuple[str, ...] = ()
+    options: tuple[GridOption, ...] = ()
     icon: str | None = None
     editable: bool = True
+    max: int | float | None = None
     _field: DataField = field(init=False, repr=False, compare=False)
+    _tones: tuple[tuple[str, Tone], ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if self.type not in PROPERTY_TYPES:
             raise _unknown_type(self.type)
-        object.__setattr__(self, "options", tuple(self.options))
-        object.__setattr__(self, "_field", DataField(self.name, self.label, _base_type(self.type), self.options))
+        texts, tones = normalize_kept_options(self.options, self._tones, f"property {self.name!r}")
+        object.__setattr__(self, "options", texts)
+        object.__setattr__(self, "_tones", tones)
+        field_ = DataField(self.name, self.label, _base_type(self.type), option_specs(texts, tones), max=self.max)
+        object.__setattr__(self, "_field", field_)
 
     @classmethod
     def of(cls, item: Property | DataField) -> Property:
@@ -88,7 +111,24 @@ class Property:
             return item
         if item.type not in PROPERTY_TYPES:
             raise _unknown_type(item.type)
-        return cls(item.name, item.label, item.type, item.options, editable=item.editable)
+        return cls(
+            item.name,
+            item.label,
+            item.type,
+            option_specs(item.option_texts, item._tones),
+            editable=item.editable,
+            max=item.max,
+        )
+
+    @property
+    def tones(self) -> dict[str, Tone]:
+        """The tone chosen for each option that has one."""
+        return dict(self._tones)
+
+    @property
+    def limit(self) -> int | float | None:
+        """The top of a rating or progress property (`max`, or 5 and 100)."""
+        return self._field.limit
 
     @property
     def title(self) -> str:
@@ -103,7 +143,7 @@ class Property:
 
     def coerce(self, raw: Any) -> Any:
         """The value stored for `raw` (a page edit or a stored value); `ValueError` if it does not fit."""
-        if self.type == "number" and isinstance(raw, str):
+        if self.type in ("number", "progress") and isinstance(raw, str):
             raw = _number(raw)
         elif self.type == "date" and isinstance(raw, str):
             raw = date.fromisoformat(raw) if raw else None
@@ -147,23 +187,43 @@ def _empty() -> Text:
     return Text(t("transfer.empty"), muted=True, size="sm")
 
 
-def _read_only(prop: Property, value: Any) -> Any:
-    """What a value looks like when it cannot be edited."""
-    if value in (None, "", ()):
-        return _empty()
+def _read_only_choice(prop: Property, value: Any) -> Node:
+    tones = prop.tones
+    if prop.type == "select":
+        return Badge(prop.show(value), tone=tones.get(value, "secondary"))
+    return Row(*(Badge(v, tone=tones.get(v, "secondary")) for v in value), gap=1, wrap=True)
+
+
+def _read_only_other(prop: Property, value: Any) -> Node:
     match prop.type:
         case "checkbox":
             return Checkbox(bool(value), "Yes" if value else "No", disabled=True)
-        case "select":
-            return Badge(prop.show(value), tone="secondary")
-        case "multiselect":
-            return Row(*(Badge(v, tone="secondary") for v in value), gap=1, wrap=True)
         case "person":
             return Row(Avatar(name=value, size="sm"), Text(value, size="sm"), gap=2, align="center")
         case "url":
             return Link(value, href=value)
+        case "rating":
+            return Rating(int(value), max=int(prop.limit or 5), disabled=True)
+        case "progress":
+            return Progress(value, max=float(prop.limit or 100), show_value=True, width="10rem")
         case _:
             return Text(prop.show(value), size="sm")
+
+
+def _read_only(prop: Property, value: Any) -> Any:
+    """What a value looks like when it cannot be edited."""
+    if value in (None, "", ()):
+        return _empty()
+    if prop.type in ("select", "multiselect"):
+        return _read_only_choice(prop, value)
+    return _read_only_other(prop, value)
+
+
+def _editor_choice(prop: Property, value: Any, ask: str) -> Node:
+    labels = _own_labels(prop)
+    if prop.type == "multiselect":
+        return Combobox(list(value or ()), labels, multi=True, placeholder=ask)
+    return Select(value or None, labels, placeholder=ask)
 
 
 def _editor(prop: Property, value: Any) -> Node:
@@ -174,17 +234,18 @@ def _editor(prop: Property, value: Any) -> Node:
             return Checkbox(bool(value), "Yes" if value else "No")
         case "date":
             return DatePicker(prop.show(value), placeholder=ask)
-        case "select" | "person":
-            return Select(value or None, _own_labels(prop), placeholder=ask)
-        case "multiselect":
-            return Combobox(list(value or ()), _own_labels(prop), multi=True, placeholder=ask)
+        case "select" | "person" | "multiselect":
+            return _editor_choice(prop, value, ask)
+        case "rating":
+            return Rating(int(value or 0), max=int(prop.limit or 5))
         case _:
             return _text_editor(prop, value, ask)
 
 
-def _own_labels(prop: Property) -> list[tuple[str, str]]:
-    """The options of a property, each one as its own label."""
-    return [(o, o) for o in prop.options]
+def _own_labels(prop: Property) -> list[tuple[str, ...]]:
+    """The options of a property, each one as its own label, with a dot when it has a tone."""
+    tones = prop.tones
+    return [(o, o, f"dot:{tones[o]}") if o in tones else (o, o) for o in prop.options if isinstance(o, str)]
 
 
 def _text_editor(prop: Property, value: Any, ask: str) -> Node:
@@ -192,6 +253,8 @@ def _text_editor(prop: Property, value: Any, ask: str) -> Node:
     match prop.type:
         case "number":
             return Input(prop.show(value), type="number", placeholder=ask, debounce=300)
+        case "progress":
+            return Input("" if value is None else str(value), type="number", placeholder=ask, debounce=300)
         case "url":
             return Input(value or "", type="url", placeholder=ask, debounce=300)
         case _:

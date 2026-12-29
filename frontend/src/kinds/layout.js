@@ -172,6 +172,7 @@ UI.kind("sidebar-trigger", {
 UI.kind("sidebar-group", {
   create(node) {
     const el = UI.h("div", "ui-sidebar-group");
+    el.classList.toggle("has-rail", !!node.p.rail);
     el.setAttribute("role", "group");
     if (node.p.label) {
       const label = UI.h("div", "ui-sidebar-group-label", node.p.label);
@@ -181,7 +182,14 @@ UI.kind("sidebar-group", {
     }
     return el;
   },
+  update(el, prop, value) {
+    if (prop !== "rail") return false;
+    el.classList.toggle("has-rail", !!value);
+    return true;
+  },
 });
+
+UI.kind("sidebar-rail", { create: () => UI.h("div", "ui-sidebar-rail") });
 
 UI.kind("bottom-nav", {
   create(node) {

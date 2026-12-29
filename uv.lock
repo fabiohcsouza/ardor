@@ -764,7 +764,7 @@ wheels = [
 
 [[package]]
 name = "pyardor"
-version = "0.0.71"
+version = "0.0.72"
 source = { editable = "." }
 dependencies = [
     { name = "pyside6", marker = "sys_platform == 'linux'" },

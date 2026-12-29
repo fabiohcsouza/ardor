@@ -13,11 +13,11 @@ from typing import Any
 from ...effects.effects import confirm, deliver
 from ...l10n import t
 from ...tree import Node, Text
-from ..board import Kanban, KanbanCard, KanbanColumn
+from ..board import Kanban, KanbanCard, KanbanColumn, KanbanLane, KanbanLaneMove
 from ..content import Badge, _image_src
 from ..event_calendar import CalendarEvent, EventCalendar, EventMove
 from ..form import Button
-from ..grid import DataGrid, GridEdit
+from ..grid.grid import DataGrid, GridColumn, GridEdit
 from ..groups import Item, ItemGroup
 from ..layout import Column
 from ..markdown import markdown_escape
@@ -50,6 +50,7 @@ class Ctx:
     write: Handler | None = None
     week_start: int | None = None  # as given to the `DataView`: `None` follows the locale
     table_rows: Callable[[tuple[str, ...], Callable[[], Any]], Any] = lambda _names, make: make()  # kept by the cache
+    on_row_move: Handler | None = None
 
     def text(self, rec: Record, name: str) -> str:
         return self.fields[name].show(rec.values.get(name))
@@ -131,23 +132,37 @@ def ask_delete(handler: Handler) -> Handler:
     return ask
 
 
+def _rows_stable(query: Any) -> bool:
+    """Whether the shown rows follow the data order (no search, filter or sort), so a row move has one meaning."""
+    return query is None or (not query.search and not query.filters and not query.sort)
+
+
+def _row_move_handler(ctx: Ctx) -> Handler | None:
+    if ctx.on_row_move is None or not _rows_stable(ctx.query):
+        return None
+    return ctx.on_row_move
+
+
+def _table_columns(ctx: Ctx, shown: list[DataField], widths: dict[str, int]) -> list[GridColumn]:
+    columns = [f.grid_column([r.values.get(f.name) for r in ctx.recs]) for f in shown]
+    return [dataclasses.replace(c, width=widths[c.key]) if c.key in widths else c for c in columns]
+
+
 def table_view(ctx: Ctx) -> Node:
     shown = table_fields(ctx)
-    widths = ctx.spec.width_of
     rows = ctx.table_rows(
         tuple(f.name for f in shown),
         lambda: tuple({**{f.name: f.grid_value(r.values.get(f.name)) for f in shown}, "id": r.key} for r in ctx.recs),
     )
-    columns = [f.grid_column([r.values.get(f.name) for r in ctx.recs]) for f in shown]
-    columns = [dataclasses.replace(c, width=widths[c.key]) if c.key in widths else c for c in columns]
     grid = DataGrid(
         rows,
-        columns,
+        _table_columns(ctx, shown, ctx.spec.width_of),
         on_edit=ctx.on_change,
         on_open=ctx.on_open,
         on_add=ctx.on_add,
         on_delete=ask_delete(ctx.on_delete) if ctx.on_delete else None,
         on_columns=ctx.on_views,
+        on_row_move=_row_move_handler(ctx),
         label=ctx.label,
         reset=hash(repr(ctx.query)) % 2**32,  # a new search, filter or sort starts at the first row
         key="dv-table",
@@ -179,38 +194,135 @@ def _clean_of(node: Node, event: str) -> Callable[[Any], Any]:
     return clean
 
 
-def board_view(ctx: Ctx) -> Node:
-    field = ctx.fields[ctx.group]
+def _lane_id(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _board_lanes(ctx: Ctx, lane_field: DataField | None) -> tuple[tuple[KanbanLane, ...], dict[str, Any]]:
+    if lane_field is None:
+        return (), {}
+    lane_groups = group_records(ctx.recs, lane_field, always=True)
+    lanes = tuple(KanbanLane(_lane_id(value), label) for value, label, _ in lane_groups)
+    lane_values = {_lane_id(value): value for value, _, _ in lane_groups}
+    return lanes, lane_values
+
+
+def _card_lane(rec: Record, lane_field: DataField | None, lane_values: dict[str, Any]) -> str:
+    """The card's lane; an unknown value goes to the "No ..." lane so the card does not vanish or break the board."""
+    if lane_field is None:
+        return ""
+    lane = _lane_id(rec.values.get(lane_field.name))
+    return lane if lane in lane_values else ""
+
+
+def _board_columns(
+    ctx: Ctx, field: DataField, lane_field: DataField | None, lane_values: dict[str, Any]
+) -> tuple[list[KanbanColumn], dict[str, Any]]:
     values: dict[str, Any] = {}
     columns = []
     for value, label, recs in group_records(ctx.recs, field, always=True):
-        column = "" if value is None else str(value)
+        column = _lane_id(value)
         values[column] = value
         cards = tuple(
-            KanbanCard(str(r.key), ctx.text(r, ctx.title), " · ".join(t for _, t in ctx.lines(r))) for r in recs
+            KanbanCard(
+                str(r.key),
+                ctx.text(r, ctx.title),
+                " · ".join(t for _, t in ctx.lines(r)),
+                lane=_card_lane(r, lane_field, lane_values),
+            )
+            for r in recs
         )
         columns.append(KanbanColumn(column, label, cards))
-    ids = ctx.ids()
-    movable = ctx.on_change if field.editable else None
-    board = Kanban(columns, on_move=movable, on_open=ctx.on_open, on_add=ctx.on_add, label=ctx.label, key="dv-board")
+    return columns, values
 
-    if movable:
+
+def _wire_board(
+    board: Kanban,
+    ctx: Ctx,
+    field: DataField,
+    ids: dict[str, Any],
+    values: dict[str, Any],
+    lane_values: dict[str, Any],
+    lane_field: DataField | None,
+) -> None:
+    if ctx.on_change and field.editable and (lane_field is None or lane_field.editable):
         inner = _clean_of(board, "move")
-        board.on("move", movable, clean=lambda d: _board_change(inner(d), ids, values, field))
+        board.on(
+            "move",
+            ctx.on_change,
+            clean=lambda d: _board_change(inner(d), ids, values, field, lane_values, lane_field),
+        )
     if ctx.on_open:
         opened = _clean_of(board, "open")
         board.on("open", ctx.on_open, clean=lambda d: ids[opened(d).id])
     if ctx.on_add:
-        column = _clean_of(board, "add")
-        board.on("add", ctx.on_add, clean=lambda d: {field.name: values[column(d)]})
+        add = _clean_of(board, "add")
+
+        def defaults(data: Any) -> dict[str, Any]:
+            where = add(data)
+            if lane_field is None:
+                return {field.name: values[where]}
+            return {field.name: values[where.column], lane_field.name: lane_values[where.lane]}
+
+        board.on("add", ctx.on_add, clean=defaults)
+
+
+def board_view(ctx: Ctx) -> Node:
+    field = ctx.fields[ctx.group]
+    lane_field = ctx.fields[ctx.spec.swimlane_by] if ctx.spec.swimlane_by else None
+    lanes, lane_values = _board_lanes(ctx, lane_field)
+    columns, values = _board_columns(ctx, field, lane_field, lane_values)
+    ids = ctx.ids()
+    editable = field.editable and (lane_field is None or lane_field.editable)
+    board = Kanban(
+        columns,
+        lanes=lanes,
+        on_move=ctx.on_change if editable else None,
+        on_open=ctx.on_open,
+        on_add=ctx.on_add,
+        label=ctx.label,
+        key="dv-board",
+    )
+    _wire_board(board, ctx, field, ids, values, lane_values, lane_field)
     return board
 
 
-def _board_change(move: Any, ids: dict[str, Any], values: dict[str, Any], field: DataField) -> RowChange:
-    return RowChange(ids[move.card.id], field.name, field.clean(values[move.column]))
+def _board_change(
+    move: Any,
+    ids: dict[str, Any],
+    values: dict[str, Any],
+    field: DataField,
+    lane_values: dict[str, Any] | None = None,
+    lane_field: DataField | None = None,
+) -> RowChange:
+    column_value = field.clean(values[move.column])
+    if not isinstance(move, KanbanLaneMove) or lane_field is None or lane_values is None:
+        return RowChange(ids[move.card.id], field.name, column_value)
+    changes = [RowChange(ids[move.card.id], field.name, column_value)]
+    if move.lane != move.card.lane:
+        changes.append(RowChange(ids[move.card.id], lane_field.name, lane_field.clean(lane_values[move.lane])))
+    return dataclasses.replace(changes[0], more=tuple(changes[1:])) if len(changes) > 1 else changes[0]
 
 
 # ---------------------------------------------------------------- list
+
+
+def _badges(ctx: Ctx, rec: Record, picks: list[str]) -> list[Badge]:
+    """The badges of a row, each option in its own tone (or neutral when the field chose none)."""
+    out: list[Badge] = []
+    for name in picks:
+        field = ctx.fields[name]
+        text = ctx.text(rec, name)
+        if not text:
+            continue
+        tones = field.tones
+        if field.type == "select":
+            out.append(Badge(text, tone=tones.get(rec.values.get(name), "secondary")))
+        elif field.type == "multiselect" and tones:
+            out.extend(Badge(str(v), tone=tones.get(v, "secondary")) for v in rec.values.get(name) or ())
+        else:
+            out.append(Badge(text, tone="secondary"))
+    return out
 
 
 def row_item(ctx: Ctx, rec: Record) -> Node:
@@ -218,7 +330,7 @@ def row_item(ctx: Ctx, rec: Record) -> Node:
     rest = [
         f"{ctx.fields[n].title}: {ctx.text(rec, n)}" for n in ctx.shown_fields() if n not in picks and ctx.text(rec, n)
     ]
-    badges = [Badge(ctx.text(rec, n), tone="secondary") for n in picks if ctx.text(rec, n)]
+    badges = _badges(ctx, rec, picks)
     return Item(
         title=markdown_escape(ctx.text(rec, ctx.title)) or t("whiteboard.untitled"),
         description=markdown_escape(" · ".join(rest)) or None,

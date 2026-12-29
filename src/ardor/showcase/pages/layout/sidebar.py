@@ -80,7 +80,8 @@ def sidebar_plain():
 def sidebar_doc(s):
     yield page(
         "Sidebar",
-        "A collapsible sidebar, with logo, item groups and footer.",
+        "A collapsible sidebar, with logo, item groups and footer. Collapsed, a `SidebarGroup` keeps `NavItem` and "
+        "`NavAction` as icons, hides wider children, or shows its `collapsed=(NavItem(...), ...)` icons instead.",
         demo(
             sidebar_basic,
             "Full",
@@ -93,7 +94,7 @@ def sidebar_doc(s):
             "title": "The name next to the logo.",
             "subtitle": "A small line under the title (version, plan).",
             "icon": "Lucide icon of the logo, in a square of the primary color.",
-            "collapsed": "Shows only the icons.",
+            "collapsed": "Shows only the icons; group icons come from `SidebarGroup(collapsed=...)`.",
         },
         also=("SidebarGroup", "SidebarFooter", "SidebarTrigger"),
     )

@@ -79,4 +79,39 @@ command line.
 `AppShell` draws the sidebar and the bars, and puts `SidebarInset` in a panel. Below 48rem the sidebar turns into a
 drawer. A `BottomNav` as the last child of the shell shows only on such a narrow window.
 
+## Collapsed sidebar
+
+`Sidebar(collapsed=...)` shrinks to a 3rem rail. The brand keeps its logo and hides its name and subtitle; item
+labels, badges and group labels hide.
+
+Inside a `SidebarGroup`, only `NavItem` and `NavAction` children stay in the rail, as centered icons with a tooltip.
+Any other child (`Select`, `Input`, `Tree`, `Row`) is hidden instead of squeezed. Give the group
+`collapsed=(NavItem(...), ...)` and it shows those icons in place of its wider children while collapsed — useful for
+a space switcher or a page tree whose first level becomes icons. The `SidebarFooter` keeps icon-only buttons,
+`SidebarTrigger` and avatars; its other content hides. In a narrow window the sidebar is a drawer and shows the wide
+content, even when `collapsed` is true.
+
+```python
+from ardor import App, NavItem, Select, Sidebar, SidebarFooter, SidebarGroup, SidebarTrigger, State
+
+
+class Library(State):
+    collapsed: bool = False
+    space: str = "books"
+
+
+def view(s: Library):
+    with Sidebar(title="Library", icon="book-open", collapsed=s.collapsed):
+        with SidebarGroup("Space", collapsed=(NavItem("Books", icon="book-open"), NavItem("Work", icon="briefcase"))):
+            yield Select(s.space, [("books", "Books"), ("work", "Work")])
+        with SidebarGroup("Folders"):
+            yield NavItem("Reading list", icon="bookmark")
+        with SidebarFooter():
+            yield SidebarTrigger(Library.collapsed)
+
+
+if __name__ == "__main__":
+    App(Library(), view).run()
+```
+
 The [admin example](../examples/admin.md) is a complete app built this way.

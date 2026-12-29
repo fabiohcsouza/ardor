@@ -223,7 +223,11 @@ for (const [kind, cls] of [
       const el = UI.h("div", cls);
       el.innerHTML = node.p.html;
       enableCopy(el);
+      if (kind === "markdown") UI.find.attach(el);
       return el;
+    },
+    removed(el) {
+      UI.find.detach(el);
     },
     update(el, prop, value) {
       if (prop === "html") {

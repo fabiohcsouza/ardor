@@ -6,6 +6,20 @@
 
 // ---------------------------------------------------------------- the component
 
+/** Replaces a find match through the text's own input path: Python, undo and the synced copies stay in step. */
+function blocksFindReplace(el, range, text) {
+  if (el._node.p.readonly) return false;
+  const box = range.startContainer.parentElement?.closest(".ui-block-text, .ui-block-cell");
+  if (!box || !el.contains(box) || box.contentEditable === "false" || box.closest(".ui-block-view")) return false;
+  box.focus({ preventScroll: true });
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  if (text) document.execCommand("insertText", false, text);
+  else document.execCommand("delete");
+  return true;
+}
+
 UI.kind("block_editor", {
   create(node) {
     const el = UI.h("div", "ui-blocks");
@@ -65,6 +79,15 @@ UI.kind("block_editor", {
     if (!node.p.readonly) blocksMediaWire(el);
     blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
+    UI.find.attach(el, {
+      fallback: true,
+      groups: () =>
+        [...el.querySelectorAll(".ui-block-text,.ui-block-cell")].filter(
+          (box) => !box.closest(".ui-block-view") && box.closest(".ui-blocks") === el,
+        ),
+      editable: () => !el._node.p.readonly,
+      replace: (range, text) => blocksFindReplace(el, range, text),
+    });
     el._flush = () => blocksFlush(el);
     UI.held.add(el._flush);
     return el;
@@ -74,6 +97,7 @@ UI.kind("block_editor", {
     else if (name === "goto") UI.blocksFocus.blocksGoto(el, data);
   },
   removed(el) {
+    UI.find.detach(el);
     document.removeEventListener("selectionchange", el._onSel);
     UI.held.delete(el._flush);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves

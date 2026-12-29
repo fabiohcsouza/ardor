@@ -16,6 +16,8 @@ from ardor import (
     GanttTask,
     KanbanCard,
     KanbanColumn,
+    KanbanLane,
+    KanbanLaneMove,
     KanbanMove,
     Shape,
     SortMove,
@@ -32,7 +34,7 @@ from ardor import (
     whiteboard_goto,
 )
 
-from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, PLAN, SPRINT, WIREFRAME
+from .samples import CONTENT, DRAWING, FLOWCHART, LANES, MIND_MAP, PLAN, SPRINT, SPRINT_LANES, WIREFRAME
 
 WIDGETS = {"left": ("sales", "note"), "right": ("team",), "hidden": ()}
 PHASES = {"plan": ("design", "build", "ship"), "build": ("api", "page"), "ship": ()}
@@ -59,6 +61,9 @@ class SortState(State):
 class BoardState(State):
     columns: tuple[KanbanColumn, ...] = SPRINT
     last: str = "Drag a card, or use Space and the arrows."
+    lane_columns: tuple[KanbanColumn, ...] = SPRINT_LANES
+    lanes: tuple[KanbanLane, ...] = LANES
+    last_lane: str = "Drag a card to another column or lane, or use Space and the arrows."
     tour: int | None = None
     sides: int | None = None
     done: bool = False
@@ -74,6 +79,13 @@ class BoardState(State):
         title = next(c.title for c in self.columns if c.id == column)
         self.columns = move.apply(self.columns)
         self.last = f"{card.title}: {title}, position {index + 1}"
+
+    def move_lane(self, move: KanbanLaneMove) -> None:
+        card, column, lane, index = move
+        col = next(c.title for c in self.lane_columns if c.id == column)
+        row = next(item.title for item in self.lanes if item.id == lane)
+        self.lane_columns = move.apply(self.lane_columns)
+        self.last_lane = f"{card.title}: {col}, {row}, position {index + 1}"
 
     def start_tour(self) -> None:
         self.tour = 0

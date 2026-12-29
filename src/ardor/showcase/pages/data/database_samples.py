@@ -52,7 +52,7 @@ BIG_TASKS = tuple(
 
 TASK_VIEWS = (
     ViewSpec("table"),
-    ViewSpec("board", group_by="status"),
+    ViewSpec("board", group_by="status", swimlane_by="priority"),
     ViewSpec("list", group_by="status"),
     ViewSpec("gallery", cover="cover", fields=("status", "owner", "due")),
     ViewSpec("calendar", date="due"),

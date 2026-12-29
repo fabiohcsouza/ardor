@@ -156,8 +156,46 @@ function gridFocusCheck(el, r) {
   else el._checks[r].focus();
 }
 
+function gridMoveRow(el, from, to) {
+  if (from === to || from < 0 || to < 0 || to >= el._rows.length) return;
+  const item = el._rows[from];
+  const next = el._rows.slice();
+  next.splice(from, 1);
+  next.splice(to, 0, item);
+  const active = document.activeElement;
+  const oldRow = el._rowEls[from];
+  const wasHandle = active?.classList?.contains("ui-grid-handle") && oldRow?.contains(active);
+  const wasCheck = active?._chk === true && oldRow?.contains(active);
+  el._rows = next;
+  el._refusedMove = true;
+  gridRenderBody(el);
+  if (wasHandle) el._rowEls[to]?.querySelector(".ui-grid-handle")?.focus();
+  else if (wasCheck) el._checks[to]?.focus();
+  UI.emit(el._node.id, "row_move", [item.id, to]);
+  gridSettle(el);
+  gridSay(el, UI.t("grid.row_moved", { n: to + 1, total: next.length }));
+}
+
+/** Alt+Up/Down: moves the row at `r` one place, or says it is already at the edge. */
+function gridRowStep(el, r, dir) {
+  if (!el._node.p.row_movable || el._win || el._rows.length < 2) return false;
+  const to = r + dir;
+  if (to < 0 || to >= el._rows.length) {
+    gridSay(el, UI.t(dir < 0 ? "grid.row_first" : "grid.row_last", { n: r + 1 }));
+    return true;
+  }
+  gridMoveRow(el, r, to);
+  return true;
+}
+
 function gridCheckKey(el, ev) {
   const r = ev.target._r;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const altMove = ev.altKey && !mod && !ev.shiftKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown");
+  if (altMove && gridRowStep(el, r, ev.key === "ArrowUp" ? -1 : 1)) {
+    ev.preventDefault();
+    return;
+  }
   if (ev.key === "ArrowUp") {
     if (r > 0) gridFocusCheck(el, r - 1);
     else gridFocusHead(el, -1);
@@ -180,6 +218,11 @@ function gridKey(el, ev) {
   if (!el._cur || ev.target._r === undefined) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const { r, c } = el._cur;
+  const altMove = ev.altKey && !mod && !ev.shiftKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown");
+  if (altMove && gridRowStep(el, r, ev.key === "ArrowUp" ? -1 : 1)) {
+    ev.preventDefault();
+    return;
+  }
   const col = el._cols[c];
   const far = mod ? Number.POSITIVE_INFINITY : 1;
   const arrows = { ArrowUp: [-far, 0], ArrowDown: [far, 0], ArrowLeft: [0, -far], ArrowRight: [0, far] };

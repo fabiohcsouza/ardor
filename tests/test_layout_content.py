@@ -40,6 +40,7 @@ from ardor.components.layout import (
     Scroll,
     Separator,
     Sidebar,
+    SidebarGroup,
     SidebarInset,
     SidebarTrigger,
     Spacer,
@@ -375,6 +376,32 @@ def test_layout_components_render_and_sidebar_toggle():
     assert t.state.sidebar_collapsed is True
     t.send("trigger", "change", False)
     assert t.state.sidebar_collapsed is False
+
+
+def test_sidebar_group_rail_children_follow_the_wide_ones():
+    def view(s: Demo):
+        with (
+            Sidebar(title="Menu", collapsed=True, key="side"),
+            SidebarGroup("Space", collapsed=(NavItem("Books", icon="book-open", key="rail"),), key="group"),
+        ):
+            yield Text("Wide", key="wide")
+
+    t = Tester(App(Demo(), view))
+    group = t.find("group")
+    assert group.kind == "sidebar-group"
+    assert group.props["rail"] is True
+    assert [(c.kind, c.key) for c in group.children] == [("text", "wide"), ("sidebar-rail", None)]
+    rail = group.children[-1]
+    assert [(c.kind, c.key) for c in rail.children] == [("nav-item", "rail")]
+    t.close()
+
+    positional = SidebarGroup("Space", Text("Wide"), collapsed=(NavItem("Books", icon="book-open"),))
+    assert [c.kind for c in positional.children] == ["text", "sidebar-rail"]
+    plain = SidebarGroup("Folders", NavItem("Inbox", icon="inbox"))
+    assert plain.props.get("rail") is None
+    assert [c.kind for c in plain.children] == ["nav-item"]
+    with pytest.raises(ValueError, match="NavItem or NavAction"):
+        SidebarGroup("Space", Text("Wide"), collapsed=(Text("Not a nav item"),))
 
 
 def test_the_sidebar_brand_opens_a_menu():

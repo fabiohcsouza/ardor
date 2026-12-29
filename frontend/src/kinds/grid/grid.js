@@ -4,7 +4,7 @@
 
 const GRID_SETTLE = 600; // ms until the grid is rebuilt from Python's data, if it did not answer the edit
 
-const gridClone = (rows) => rows.map((r) => ({ id: r.id, v: { ...r.v } }));
+const gridClone = (rows) => rows.map((r) => ({ ...r, v: { ...r.v }, ...(r.tones ? { tones: { ...r.tones } } : {}) }));
 /** A grid position: indexes and also the row id and column key, which survive a redraw. */
 const gridAt = (el, r, c) => ({ r, c, id: el._rows[r]?.id, key: el._cols[c]?.key });
 
@@ -37,11 +37,23 @@ function gridPaintChecks(el) {
   el._all.indeterminate = n > 0 && n < el._rows.length;
 }
 
+function gridTone(cell, row, col) {
+  const tone = row.tones?.[col.key];
+  if (tone && tone !== "default") cell.dataset.tone = tone;
+  else delete cell.dataset.tone;
+}
+
+function gridRowTone(rowEl, row) {
+  if (row.tone && row.tone !== "default") rowEl.dataset.tone = row.tone;
+  else delete rowEl.dataset.tone;
+}
+
 function gridRowEl(el, row, r) {
   const rowEl = UI.h("div", "ui-grid-row");
   rowEl.setAttribute("role", "row");
   rowEl.setAttribute("aria-rowindex", String(r + 2));
   rowEl._r = r;
+  gridRowTone(rowEl, row);
   const check = UI.h("div", "ui-grid-cell ui-grid-checkcell");
   check.setAttribute("role", "gridcell");
   check.setAttribute("aria-colindex", "1");
@@ -58,6 +70,15 @@ function gridRowEl(el, row, r) {
     gridPaintChecks(el);
   });
   check.append(box);
+  if (el._node.p.row_movable) {
+    const grip = UI.h("button", "ui-grid-handle");
+    grip.type = "button";
+    grip.tabIndex = -1;
+    grip.setAttribute("aria-label", UI.t("grid.move_row", { n: r + 1 }));
+    grip.append(UI.icon(el._node.p.grip_icon, 14));
+    UI.drag.press(grip, (ev) => UI.gridPointer.rowDrag(el, rowEl, ev));
+    check.append(grip);
+  }
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
     const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
@@ -69,6 +90,7 @@ function gridRowEl(el, row, r) {
     cell._r = r;
     cell._c = c;
     gridPaint(cell, col, row.v[col.key]);
+    gridTone(cell, row, col);
     return cell;
   });
   rowEl.append(...cells);
@@ -154,10 +176,14 @@ function gridSettle(el) {
     if (!el.isConnected) return;
     if (el._editing) return gridSettle(el);
     if (el._win) return UI.gridWin.refetch(el);
-    if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
+    if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) {
+      el._refusedMove = false;
+      return;
+    }
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, UI.t("grid.value_refused"));
+    gridSay(el, UI.t(el._refusedMove ? "grid.row_move_refused" : "grid.value_refused"));
+    el._refusedMove = false;
   }, GRID_SETTLE);
 }
 
@@ -171,6 +197,7 @@ function gridMake(node) {
   table.setAttribute("aria-multiselectable", "true");
   if (node.p.label) table.setAttribute("aria-label", node.p.label);
   if (!node.p.editable) table.setAttribute("aria-readonly", "true");
+  if (node.p.row_movable) table.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
   const head = UI.h("div", "ui-grid-head");
   head.setAttribute("role", "row");
   head.setAttribute("aria-rowindex", "1");
@@ -232,10 +259,13 @@ function gridMake(node) {
 function gridRows(el) {
   const next = gridClone(el._node.p.rows);
   clearTimeout(el._settle);
+  el._refusedMove = false;
   if (next.length === el._rows.length && next.every((row, r) => row.id === el._rows[r].id)) {
     next.forEach((row, r) => {
+      gridRowTone(el._rowEls[r], row);
       el._cols.forEach((col, c) => {
         const cell = el._cells[r][c];
+        gridTone(cell, row, col);
         if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], el._rows[r].v[col.key])) {
           gridPaint(cell, col, row.v[col.key]);
         }
@@ -272,6 +302,11 @@ UI.kind("datagrid", {
         el._reset.clear();
       }
       gridRender(el);
+      if (el._win) UI.gridWin.refresh(el); // cached rows carry the old tones; ask Python again with the new columns
+    } else if (prop === "row_movable" || prop === "grip_icon") {
+      gridRender(el);
+    } else if (prop === "row_rules") {
+      if (el._win) UI.gridWin.refresh(el);
     } else return prop === "add_icon";
     return true;
   },

@@ -7,12 +7,13 @@ const GRID_MAX_PASTE = 2000; // cells of one paste; Python refuses more
 const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
 const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
 const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
-const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [] };
+const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [], rating: null, progress: null };
 
 const gridNorm = (v) => (v === "" || (Array.isArray(v) && !v.length) ? null : (v ?? null));
 const gridSame = (a, b) => JSON.stringify(gridNorm(a)) === JSON.stringify(gridNorm(b));
 const gridEmpty = (col) => GRID_EMPTY[col.type] ?? null;
 const gridCanEdit = (el, col) => !!el._node.p.editable && col.editable !== false;
+const gridMax = (col) => Number(col.max) || (col.type === "rating" ? 5 : 100);
 
 const gridDateText = (iso) => UI.fmt.dateInput(iso);
 
@@ -22,7 +23,8 @@ const gridDateIso = (text) => UI.fmt.dateParse(text) || UI.fmt.isoParse(text) ||
 /** The value as text: what the edit field shows and what goes to the clipboard. */
 function gridText(col, v) {
   if (v == null) return "";
-  if (col.type === "number") return String(v).replace(".", UI.locale.decimal);
+  if (col.type === "number" || col.type === "progress") return String(v).replace(".", UI.locale.decimal);
+  if (col.type === "rating") return String(v);
   if (col.type === "checkbox") return v ? "true" : "false";
   if (col.type === "multi") return v.join(", ");
   if (col.type === "date") return gridDateText(v);
@@ -80,6 +82,20 @@ function gridParse(col, text) {
     case "url":
       hit = !text.trim() || GRID_URL.test(text.trim()) ? { value: text.trim() } : null;
       break;
+    case "rating": {
+      const n = gridNumber(text);
+      if (Number.isNaN(n)) hit = null;
+      else if (n === null) hit = { value: null };
+      else hit = Number.isInteger(n) && n >= 0 && n <= gridMax(col) ? { value: n } : null;
+      break;
+    }
+    case "progress": {
+      const n = gridNumber(text);
+      if (Number.isNaN(n)) hit = null;
+      else if (n === null) hit = { value: null };
+      else hit = n >= 0 && n <= gridMax(col) ? { value: n } : null;
+      break;
+    }
     default:
       hit = { value: text };
   }
@@ -87,7 +103,30 @@ function gridParse(col, text) {
 }
 
 function gridBadge(col, opt) {
-  return UI.h("span", `ui-badge ${GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length]}`, opt);
+  const tone = col.tones?.[opt] ?? GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length];
+  return UI.h("span", `ui-badge ${tone}`, opt);
+}
+
+/** The stars of a rating cell (display only: the cell opens the star picker). */
+function gridStars(max, value) {
+  const wrap = UI.h("span", "ui-rating ui-grid-stars");
+  for (let n = 1; n <= max; n++) {
+    const star = UI.h("span", `ui-rating-star ui-grid-star${n <= (value || 0) ? " filled" : ""}`);
+    star.setAttribute("aria-hidden", "true");
+    star.append(UI.icon(UI.ICONS.star, 14));
+    wrap.append(star);
+  }
+  return wrap;
+}
+
+function gridProgress(value, max) {
+  const wrap = UI.h("div", "ui-grid-progress");
+  const bar = UI.h("progress", "ui-progress");
+  bar.max = max;
+  bar.value = Number(value);
+  const share = (Number(value) / max) * 100;
+  wrap.append(bar, UI.h("span", "ui-grid-progress-text", UI.fmt.percent(share, 0)));
+  return wrap;
 }
 
 /** Draws the value inside the cell, by type. */
@@ -108,7 +147,9 @@ function gridPaint(cell, col, v) {
   else if (col.type === "number" && v != null) {
     const text = col.format === "money" ? UI.fmt.money(v) : UI.fmt.number(v, GRID_NUMBER_DIGITS);
     kids.push(UI.h("span", "ui-grid-text", text));
-  } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
+  } else if (col.type === "rating" && v != null) kids.push(gridStars(gridMax(col), v));
+  else if (col.type === "progress" && v != null) kids.push(gridProgress(v, gridMax(col)));
+  else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
   cell.replaceChildren(...kids);
@@ -152,12 +193,13 @@ function gridEdit(el, r, c, seed) {
   const col = el._cols[c];
   if (el._editing || !gridCanEdit(el, col) || col.type === "checkbox") return;
   if (col.type === "select" || col.type === "multi") return gridPicker(el, r, c, seed);
+  if (col.type === "rating") return gridRating(el, r, c);
   const cell = el._cells[r][c];
   const input = UI.h("input", "ui-grid-input");
   input.type = "text";
   input.value = seed ?? gridText(col, el._rows[r].v[col.key]);
   input.setAttribute("aria-label", col.title);
-  if (col.type === "number") input.inputMode = "decimal";
+  if (col.type === "number" || col.type === "progress") input.inputMode = "decimal";
   if (col.type === "date") input.placeholder = UI.fmt.datePlaceholder();
   const ed = { id: el._rows[r].id, key: col.key, r, c, input };
   el._editing = ed;
@@ -346,6 +388,88 @@ function gridPicker(el, r, c, seed) {
   pop.showPopover();
   ed.place();
   input.focus();
+}
+
+// ---------------------------------------------------------------- star picker (rating)
+
+function gridRating(el, r, c) {
+  const col = el._cols[c];
+  const max = gridMax(col);
+  const pop = UI.h("div", "ui-grid-picker ui-grid-rating-pop");
+  pop.setAttribute("popover", "auto");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", col.title);
+  const group = UI.h("div", "ui-rating");
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", col.title);
+  const ed = { id: el._rows[r].id, key: col.key, r, c, picker: true, pop };
+  el._editing = ed;
+  const st = { value: Number(el._rows[r].v[col.key]) || 0 };
+  const stars = [];
+  const sync = () => {
+    stars.forEach((star, i) => {
+      const n = i + 1;
+      star.setAttribute("aria-checked", String(n === st.value));
+      star.classList.toggle("filled", n <= st.value);
+      star.tabIndex = n === (st.value || 1) ? 0 : -1;
+    });
+  };
+  const choose = (value) => {
+    pop.hidePopover();
+    gridCommit(el, [[r, c, value]]);
+  };
+  for (let n = 1; n <= max; n++) {
+    const star = UI.glyph("button", "ui-rating-star", "star", 20);
+    star.type = "button";
+    star.dataset.star = String(n);
+    star.setAttribute("role", "radio");
+    star.setAttribute("aria-label", UI.t("common.n_of", { n, total: max }));
+    star.addEventListener("click", () => choose(n));
+    stars.push(star);
+    group.append(star);
+  }
+  group.addEventListener("keydown", (ev) => {
+    const cur = st.value || 0;
+    const controls = {
+      ArrowRight: () => Math.min(max, cur + 1),
+      ArrowUp: () => Math.min(max, cur + 1),
+      ArrowLeft: () => Math.max(0, cur - 1),
+      ArrowDown: () => Math.max(0, cur - 1),
+      Home: () => 1,
+      End: () => max,
+      Delete: () => 0,
+      0: () => 0,
+    };
+    if (controls[ev.key]) {
+      ev.preventDefault();
+      st.value = controls[ev.key]();
+      sync();
+      stars[Math.max(0, st.value || 1) - 1]?.focus();
+    } else if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      const at = Number(document.activeElement?.dataset?.star) || st.value || 1;
+      choose(at);
+    }
+  });
+  sync();
+  pop.append(group);
+  if (!col.required) {
+    const clear = UI.h("button", "ui-grid-rating-clear", UI.t("common.clear"));
+    clear.type = "button";
+    clear.addEventListener("click", () => choose(null));
+    pop.append(clear);
+  }
+  pop.addEventListener("toggle", (ev) => {
+    if (ev.newState !== "closed") return;
+    pop.remove();
+    el._editing = null;
+    gridFocusCur(el);
+  });
+  ed.place = () => positionPanel(pop, el._cells[ed.r][ed.c], { side: "bottom", align: "start", gap: 2 });
+  el.append(pop);
+  pop.showPopover();
+  ed.place();
+  stars[Math.max(0, st.value || 1) - 1]?.focus();
 }
 
 // ---------------------------------------------------------------- clipboard (TSV)

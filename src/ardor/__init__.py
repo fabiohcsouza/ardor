@@ -17,7 +17,17 @@ from .components.blocks.blocks import (
     blocks_to_markdown,
     markdown_to_blocks,
 )
-from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
+from .components.board import (
+    Kanban,
+    KanbanCard,
+    KanbanCell,
+    KanbanColumn,
+    KanbanLane,
+    KanbanLaneMove,
+    KanbanMove,
+    Tour,
+    TourStep,
+)
 from .components.capture import KeyCapture
 from .components.charts import (
     AreaChart,
@@ -118,7 +128,7 @@ from .components.form import (
 )
 from .components.gantt import Gantt, GanttTask
 from .components.graph import Graph, GraphNode
-from .components.grid import DataGrid, GridColumn, GridEdit
+from .components.grid import DataGrid, GridColumn, GridEdit, GridRowMove, GridRule
 from .components.groups import (
     ButtonGroup,
     InputGroup,
@@ -394,6 +404,8 @@ __all__ = [
     "Grid",
     "GridColumn",
     "GridEdit",
+    "GridRowMove",
+    "GridRule",
     "Handler",
     "Header",
     "Heading",
@@ -410,7 +422,10 @@ __all__ = [
     "JsComponent",
     "Kanban",
     "KanbanCard",
+    "KanbanCell",
     "KanbanColumn",
+    "KanbanLane",
+    "KanbanLaneMove",
     "KanbanMove",
     "Kbd",
     "KeyCapture",

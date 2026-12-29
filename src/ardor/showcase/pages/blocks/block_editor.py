@@ -153,6 +153,8 @@ def block_editor(s):
         "Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, over text and blocks alike. "
         "A pasted web page or document becomes blocks, several lines of text become a paragraph each, and "
         "Ctrl+Shift+V pastes only the text. "
+        "Ctrl+F finds text in the document, highlights the matches, steps through them with Enter and Shift+Enter, "
+        "and replaces the current match or all of them (not in a read-only editor). "
         "`BLOCK_FIELDS` maps each optional field of `Block` to the types that may set it.",
         demo(
             blocks_basic,

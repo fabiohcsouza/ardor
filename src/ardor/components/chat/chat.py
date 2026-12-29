@@ -118,7 +118,8 @@ class Chat(Node):
     has scrolled up (then a button to jump to the end appears); a new user message always scrolls to the
     end. `empty` is the text shown with no messages (together with a `ChatSuggestions`, if any).
     `variant="flush"` drops the border and the radius and fills its container (default "card"); `max_width=` (px,
-    or a CSS length like `"48rem"`) caps the message column and centres it.
+    or a CSS length like `"48rem"`) caps the message column and centres it. Ctrl+F finds text in the messages: the
+    matches are highlighted and Enter and Shift+Enter step through them.
 
     `Chat(ChatMessage("Hi", role="user"), ChatMessage("Hello!"), height=60)` or `with Chat(): yield
     ChatMessage(...)`."""

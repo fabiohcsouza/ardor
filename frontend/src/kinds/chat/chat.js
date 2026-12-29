@@ -73,7 +73,14 @@ UI.kind("chat", {
       follow();
     }).observe(list, { childList: true, subtree: true, characterData: true });
     queueMicrotask(follow);
+    UI.find.attach(el, {
+      fallback: true,
+      scopes: () => [...el.querySelectorAll(".ui-chat-text")].filter((text) => !text.closest("[hidden]")),
+    });
     return el;
+  },
+  removed(el) {
+    UI.find.detach(el);
   },
   update(el, prop, value) {
     if (prop !== "empty") return false;
