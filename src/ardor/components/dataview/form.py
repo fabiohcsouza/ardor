@@ -18,7 +18,7 @@ from ...l10n import t
 from ...tree import Node
 from ..form import Button, Checkbox, Input
 from ..layout import Column
-from ..pickers import Combobox, DatePicker, Select
+from ..pickers import Combobox, DatePicker, Rating, Select
 from .fields import MAX_TEXT, DataField
 from .views import Ctx
 
@@ -29,7 +29,14 @@ BAD_NUMBER = "dataview.invalid_number"
 BAD_DATE = "dataview.invalid_date"
 BAD_CHOICE = "dataview.invalid_choice"
 BAD_TEXT = "dataview.invalid_text"
-BAD_BY_TYPE = {"text": BAD_TEXT, "number": BAD_NUMBER, "money": BAD_NUMBER, "date": BAD_DATE}
+BAD_BY_TYPE = {
+    "text": BAD_TEXT,
+    "number": BAD_NUMBER,
+    "money": BAD_NUMBER,
+    "date": BAD_DATE,
+    "rating": BAD_NUMBER,
+    "progress": BAD_NUMBER,
+}
 
 
 class _DvForm(Node):
@@ -96,7 +103,7 @@ def _choices(field: DataField, raw: Any) -> Any:
 def typed(field: DataField, raw: Any) -> Any:
     """The value of `field` from what the page sent; `ValueError(label key)` when it is missing or does not fit."""
     match field.type:
-        case "number" | "money":
+        case "number" | "money" | "rating" | "progress":
             value: Any = _number(raw)
         case "date":
             value = _day(raw)
@@ -131,24 +138,43 @@ def check_draft(fields: Sequence[DataField], raw: Any) -> Draft:
     return Draft(values, errors)
 
 
-def _control(field: DataField) -> Node:
-    label = f"{field.title} *" if field.required else field.title
-    key = f"dvf-{field.name}"
+def _field_options(field: DataField) -> list[tuple[str, ...]]:
+    options: list[tuple[str, ...]] = []
+    for key_, label_ in field.choices():
+        tone = field.tones.get(key_)
+        options.append((key_, label_, f"dot:{tone}") if tone else (key_, label_))
+    return options
+
+
+def _choice_control(field: DataField, label: str, key: str) -> Node:
     pick = t("dataview.choose")
+    options = _field_options(field)
+    if field.type == "select":
+        return Select(None, options, label=label, placeholder=pick, key=key)
+    many = field.type == "multiselect" or field.many
+    return Combobox(None, options, multi=many, label=label, placeholder=pick, key=key)
+
+
+def _typed_control(field: DataField, label: str, key: str) -> Node:
     match field.type:
-        case "number" | "money":
+        case "number" | "money" | "progress":
             return Input("", type="number", label=label, key=key)
         case "date":
             return DatePicker("", label=label, key=key)
         case "checkbox":
             return Checkbox(False, label, key=key)
-        case "select":
-            return Select(None, field.choices(), label=label, placeholder=pick, key=key)
-        case "multiselect" | "relation":
-            many = field.type == "multiselect" or field.many
-            return Combobox(None, field.choices(), multi=many, label=label, placeholder=pick, key=key)
         case _:
             return Input("", label=label, key=key)
+
+
+def _control(field: DataField) -> Node:
+    label = f"{field.title} *" if field.required else field.title
+    key = f"dvf-{field.name}"
+    if field.type == "rating":
+        return Rating(0, max=int(field.limit or 5), label=label, key=key)
+    if field.type in ("select", "multiselect", "relation"):
+        return _choice_control(field, label, key)
+    return _typed_control(field, label, key)
 
 
 def form_view(ctx: Ctx) -> Node:

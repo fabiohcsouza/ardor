@@ -51,12 +51,20 @@ def _name(data: Any, allowed: Iterable[str]) -> str:
     return data
 
 
+def _group_name(q: DataQuery, spec: ViewSpec) -> str:
+    """The field the view groups by: a board ignores a query group equal to its swimlane field."""
+    group = q.group
+    if spec.kind == "board" and group == spec.swimlane_by:
+        group = ""
+    return group or spec.group_by
+
+
 def _group_control(q: DataQuery, by_name: dict[str, DataField], spec: ViewSpec, write: Handler) -> Node:
-    names = [n for n, f in by_name.items() if groupable(f)]
+    names = [n for n, f in by_name.items() if groupable(f) and n != spec.swimlane_by]
     options = [] if spec.kind == "board" else [("", t("dataview.no_groups"))]
     options += [(n, by_name[n].title) for n in names]
     pick = Select(
-        q.group or spec.group_by,
+        _group_name(q, spec),
         options,
         size="sm",
         placeholder=t("dataview.group_by"),
@@ -169,6 +177,9 @@ class DataView(Column):
     `change.apply(rows)`. Without it nothing is editable. `on_open(state, key)` receives the key of a row opened
     from a card, a list row, a calendar event or the table's row menu (right click, or Alt+Enter), to show it in a
     `Sheet` or `Dialog`. `on_create(state, day)` runs when an empty calendar day is clicked.
+    `on_row_move(state, move)` turns on the table's row handle; `move` is a `GridRowMove` (`row` key and new index)
+    and the handler writes the new row order (`move.apply(rows, key=row_key)` when `row_key` is not `id`). It is left
+    out while the query has a search, a filter or a sort, so a row moves the same way in the data and on screen.
 
     `on_add(state, defaults)` adds a row: the table and the list or gallery get a "New" row, each board column a
     "New" button and, when there is no `on_create`, an empty calendar day adds there. `defaults` is a dict of the
@@ -205,6 +216,7 @@ class DataView(Column):
         title: str | None = None,
         on_change: Handler | None = None,
         on_open: Handler | None = None,
+        on_row_move: Handler | None = None,
         on_create: Callable[[Any, date], Any] | None = None,
         on_add: Handler | None = None,
         on_delete: Handler | None = None,
@@ -238,7 +250,7 @@ class DataView(Column):
             recs,
             spec,
             name,
-            q.group or spec.group_by,
+            _group_name(q, spec),
             on_change,
             on_open,
             on_create,
@@ -250,6 +262,7 @@ class DataView(Column):
             write=write,
             week_start=week_start,
             table_rows=lambda names, make: kept.last("table", (view_key, names), make),
+            on_row_move=on_row_move,
         )
         parts = _toolbar(ctx, views, specs, every, switch=on_view or set_view)
         body: list[Node] = [VIEWS[spec.kind](ctx)]

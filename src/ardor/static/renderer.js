@@ -873,6 +873,447 @@ Object.assign(UI.fmt, {
   },
 });
 
+// ---- src/06-find.js
+// Find inside a document component (`UI.find.attach`). BlockEditor, Markdown and Chat share one bar and one search:
+// matches live in the CSS Custom Highlight API, so the content DOM is never changed; editors replace through their
+// own input path. Ctrl/Cmd+F opens it for the component that has focus, a click or a selection inside; a lone block
+// editor or chat (options.fallback) also claims it with nothing focused, while Markdown leaves it to the browser.
+
+const FIND_ALL = "ardor-find"; // ::highlight(ardor-find) in 06-find.css
+const FIND_CURRENT = "ardor-find-current";
+const FIND_SKIP =
+  "script,style,button,input,textarea,select,.ui-find-wrap,.ui-code-lang,.ui-block-view,[hidden],[aria-hidden='true']";
+const FIND_BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,td,th";
+const FIND_OUTSIDE = "input,textarea,select,button,a[href],[contenteditable],[tabindex],dialog[open],.ui-find-wrap";
+const findHosts = new Set();
+const findPointer = { target: null };
+let findKeysWired = false;
+let findOwner = null;
+
+function findVisible(root) {
+  return root.isConnected && root.getClientRects().length > 0 && getComputedStyle(root).visibility !== "hidden";
+}
+
+function findTextNodes(container) {
+  const nodes = [];
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.parentElement) return NodeFilter.FILTER_REJECT;
+      if (node.parentElement.closest(FIND_SKIP)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+  return nodes;
+}
+
+function findGroup(container, nodes) {
+  let text = "";
+  const parts = [];
+  for (const node of nodes) {
+    parts.push({ node, at: text.length });
+    text += node.nodeValue;
+  }
+  return { container, text, parts };
+}
+
+/** A range over `[start, start + length)` of a group's text, following the text nodes it spans. */
+function findRange(group, start, length) {
+  const range = document.createRange();
+  let began = false;
+  for (const part of group.parts) {
+    const len = part.node.nodeValue.length;
+    const end = part.at + len;
+    if (!began && start < end) {
+      range.setStart(part.node, Math.max(0, start - part.at));
+      began = true;
+    }
+    if (began && start + length <= end) {
+      range.setEnd(part.node, start + length - part.at);
+      return range;
+    }
+  }
+  return null;
+}
+
+/** Markdown-like content: text nodes are grouped by their nearest block, so a match never crosses paragraphs. */
+function findBlockGroups(scope) {
+  const groups = new Map();
+  const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue || !node.parentElement) return NodeFilter.FILTER_REJECT;
+      if (node.parentElement.closest(FIND_SKIP)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue.trim()) continue;
+    const block = node.parentElement.closest(FIND_BLOCKS);
+    const holder = block && scope.contains(block) ? block : scope;
+    if (!groups.has(holder)) groups.set(holder, []);
+    groups.get(holder).push(node);
+  }
+  return [...groups].map(([container, nodes]) => findGroup(container, nodes));
+}
+
+function findGroups(host) {
+  const { options, root } = host;
+  if (options.groups) {
+    return options
+      .groups()
+      .map((container) => findGroup(container, findTextNodes(container)))
+      .filter((group) => group.text);
+  }
+  const scopes = options.scopes ? options.scopes() : [root];
+  return scopes.flatMap(findBlockGroups);
+}
+
+/** Every match of `needle` in the host's groups, in reading order. */
+// shortcut: case is folded with `toLowerCase()`; a few letters whose lowercase changes length can shift a mark
+function findMatches(host, needle) {
+  const lower = needle.toLowerCase();
+  const length = needle.length;
+  const matches = [];
+  for (const group of findGroups(host)) {
+    const haystack = group.text.toLowerCase();
+    let at = 0;
+    while (at <= haystack.length - lower.length) {
+      const hit = haystack.indexOf(lower, at);
+      if (hit < 0) break;
+      const range = findRange(group, hit, length);
+      if (range) matches.push({ range });
+      at = hit + Math.max(1, lower.length);
+    }
+  }
+  return matches;
+}
+
+function findHighlights(host) {
+  const st = host._find;
+  if (!(window.Highlight && CSS.highlights)) return;
+  if (st.matches.length) {
+    const all = new Highlight();
+    for (const match of st.matches) all.add(match.range);
+    CSS.highlights.set(FIND_ALL, all);
+    CSS.highlights.set(FIND_CURRENT, new Highlight(st.matches[st.index].range));
+  } else {
+    CSS.highlights.delete(FIND_ALL);
+    CSS.highlights.delete(FIND_CURRENT);
+  }
+}
+
+function findPaint(host) {
+  const st = host._find;
+  const total = st.matches.length;
+  if (!st.input.value) st.count.textContent = "";
+  else if (!total) st.count.textContent = UI.t("common.no_results");
+  else st.count.textContent = UI.t("common.n_of", { n: st.index + 1, total });
+  st.prev.disabled = !total;
+  st.next.disabled = !total;
+  if (st.replaceBtn) st.replaceBtn.disabled = st.replaceAllBtn.disabled = !total;
+  findHighlights(host);
+}
+
+function findReveal(match) {
+  const node = match.range.startContainer;
+  const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function findSync(host, keepIndex = true) {
+  const st = host._find;
+  if (!st.open) return;
+  const had = keepIndex ? st.index : -1;
+  st.matches = st.input.value ? findMatches(host, st.input.value) : [];
+  if (!st.matches.length) st.index = -1;
+  else st.index = had >= 0 ? Math.min(had, st.matches.length - 1) : 0;
+  findPaint(host);
+}
+
+function findStep(host, way) {
+  const st = host._find;
+  if (!st.open || !st.matches.length) return;
+  st.index = (st.index + way + st.matches.length) % st.matches.length;
+  findPaint(host);
+  findReveal(st.matches[st.index]);
+}
+
+function findCanReplace(host) {
+  const { options } = host;
+  return !!options.replace && (!options.editable || options.editable());
+}
+
+function findReplace(host) {
+  const st = host._find;
+  if (!st.open || !st.matches.length || !findCanReplace(host)) return;
+  const focusBack = st.bar.contains(document.activeElement) ? document.activeElement : null;
+  const match = st.matches[st.index];
+  if (!host.options.replace(match.range, st.repl.value)) return;
+  findSync(host);
+  if (st.index >= 0) findReveal(st.matches[st.index]);
+  focusBack?.focus({ preventScroll: true });
+}
+
+/** The last match of `needle` in `group` ending no later than `limit`. */
+function findLastBefore(group, needle, limit) {
+  const lower = needle.toLowerCase();
+  const haystack = group.text.toLowerCase();
+  let at = 0;
+  let last = null;
+  while (at <= haystack.length - lower.length) {
+    const hit = haystack.indexOf(lower, at);
+    if (hit < 0) break;
+    if (hit + needle.length <= limit) {
+      const range = findRange(group, hit, needle.length);
+      if (range) last = { start: hit, range };
+    }
+    at = hit + Math.max(1, lower.length);
+  }
+  return last;
+}
+
+function findReplaceAll(host) {
+  const st = host._find;
+  if (!st.open || !st.matches.length || !findCanReplace(host)) return;
+  const focusBack = st.bar.contains(document.activeElement) ? document.activeElement : null;
+  const needle = st.input.value;
+  const text = st.repl.value;
+  const containers = findGroups(host).map((group) => group.container);
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const container = containers[i];
+    let limit = Infinity;
+    // Right to left, so a replacement never moves the matches still to replace.
+    while (container.isConnected) {
+      const group = findGroup(container, findTextNodes(container));
+      const match = findLastBefore(group, needle, limit);
+      if (!match) break;
+      limit = match.start;
+      if (!host.options.replace(match.range, text)) break;
+    }
+  }
+  st.index = -1;
+  findSync(host, false);
+  focusBack?.focus({ preventScroll: true });
+}
+
+function findInput(key, cls) {
+  const box = UI.h("div", `ui-input sm ${cls}`);
+  const input = UI.h("input", "ui-input-control");
+  const label = UI.t(key);
+  input.type = "text";
+  input.placeholder = label;
+  input.setAttribute("aria-label", label);
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  box.append(input);
+  return { box, input };
+}
+
+function findButton(key, icon, cls, run) {
+  const label = UI.t(key);
+  const button = UI.h("button", `ui-button ghost sm icon-only ${cls}`);
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(UI.icon(icon, 16));
+  button.addEventListener("click", run);
+  return button;
+}
+
+function findClose(host, restore = true) {
+  const st = host._find;
+  if (!st?.open) return;
+  st.open = false;
+  clearTimeout(st.timer);
+  st.observer?.disconnect();
+  st.observer = null;
+  if (findOwner === host) {
+    CSS.highlights?.delete(FIND_ALL);
+    CSS.highlights?.delete(FIND_CURRENT);
+    findOwner = null;
+  }
+  const prev = st.prevFocus;
+  st.wrap?.remove();
+  st.wrap = st.bar = st.input = st.count = st.prev = st.next = st.repl = st.replaceBtn = st.replaceAllBtn = null;
+  st.matches = [];
+  st.index = -1;
+  if (restore && prev?.isConnected && host.root.contains(prev)) prev.focus({ preventScroll: true });
+}
+
+function findOpen(host) {
+  const st = host._find;
+  if (st.open) {
+    st.input.focus();
+    st.input.select();
+    return;
+  }
+  for (const other of findHosts) if (other !== host && other._find.open) findClose(other, false);
+  st.open = true;
+  findOwner = host;
+  st.prevFocus = document.activeElement;
+
+  const bar = UI.h("div", "ui-find");
+  bar.setAttribute("role", "search");
+  bar.setAttribute("aria-label", UI.t("find.label"));
+  const row = UI.h("div", "ui-find-row");
+  const search = findInput("find.placeholder", "ui-find-search");
+  const count = UI.h("span", "ui-find-count");
+  count.setAttribute("aria-live", "polite");
+  const prev = findButton("find.previous", "up", "ui-find-prev", () => findStep(host, -1));
+  const next = findButton("find.next", "down", "ui-find-next", () => findStep(host, 1));
+  const close = findButton("find.close", "x", "ui-find-close", () => findClose(host));
+  row.append(search.box, count, prev, next, close);
+  bar.append(row);
+
+  st.wrap = UI.h("div", "ui-find-wrap");
+  st.bar = bar;
+  st.input = search.input;
+  st.count = count;
+  st.prev = prev;
+  st.next = next;
+  st.repl = null;
+  st.replaceBtn = null;
+  st.replaceAllBtn = null;
+  st.matches = [];
+  st.index = -1;
+  st.timer = 0;
+  st.observer = null;
+
+  if (findCanReplace(host)) {
+    const replRow = UI.h("div", "ui-find-row ui-find-replace");
+    const repl = findInput("find.replace_placeholder", "ui-find-replace-input");
+    const replaceBtn = UI.h("button", "ui-button outline sm ui-find-replace-btn", UI.t("find.replace"));
+    const replaceAllBtn = UI.h("button", "ui-button outline sm ui-find-replace-all", UI.t("find.replace_all"));
+    replaceBtn.type = replaceAllBtn.type = "button";
+    replaceBtn.addEventListener("click", () => findReplace(host));
+    replaceAllBtn.addEventListener("click", () => findReplaceAll(host));
+    replRow.append(repl.box, replaceBtn, replaceAllBtn);
+    bar.append(replRow);
+    st.repl = repl.input;
+    st.replaceBtn = replaceBtn;
+    st.replaceAllBtn = replaceAllBtn;
+    repl.input.addEventListener("input", () => {
+      findPaint(host);
+    });
+    repl.input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        findReplace(host);
+      }
+    });
+  }
+
+  bar.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      findClose(host);
+    } else if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "f" && !UI.appKey(ev)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      st.input.focus();
+      st.input.select();
+    }
+  });
+  search.input.addEventListener("input", () => {
+    findSync(host, false);
+    if (st.index >= 0) findReveal(st.matches[st.index]);
+  });
+  search.input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      findStep(host, ev.shiftKey ? -1 : 1);
+    }
+  });
+
+  st.wrap.append(bar);
+  host.root.insertBefore(st.wrap, host.root.firstChild);
+  findPaint(host);
+  st.input.focus();
+  st.input.select();
+
+  st.observer = new MutationObserver((changes) => {
+    if (st.wrap.contains(st.bar) && changes.every((change) => st.wrap.contains(change.target))) return;
+    if (!st.wrap.isConnected) host.root.insertBefore(st.wrap, host.root.firstChild);
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      if (st.open) findSync(host);
+    }, 0);
+  });
+  st.observer.observe(host.root, { childList: true, subtree: true, characterData: true });
+}
+
+function findTarget() {
+  const hosts = [...findHosts].filter((host) => findVisible(host.root));
+  if (!hosts.length) return null;
+  const active = document.activeElement;
+  if (active) {
+    let inside = null;
+    for (const host of hosts)
+      if (host.root.contains(active) && (!inside || inside.root.contains(host.root))) inside = host;
+    if (inside) return inside;
+  }
+  if (active && active !== document.body && active !== document.documentElement && active.closest(FIND_OUTSIDE))
+    return null;
+  if (findPointer.target && hosts.includes(findPointer.target)) return findPointer.target;
+  const selection = getSelection();
+  const anchor = selection?.rangeCount ? selection.anchorNode : null;
+  if (anchor) {
+    const node = anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement;
+    const host = hosts.find((one) => node && one.root.contains(node));
+    if (host) return host;
+  }
+  return hosts.length === 1 && hosts[0].options.fallback ? hosts[0] : null;
+}
+
+function findKeydown(ev) {
+  if (ev.defaultPrevented || ev.repeat || ev.altKey || ev.shiftKey) return;
+  if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "f" || UI.appKey(ev)) return;
+  const host = findTarget();
+  if (!host) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  findOpen(host);
+}
+
+function findWireKeys() {
+  if (findKeysWired) return;
+  findKeysWired = true;
+  document.addEventListener(
+    "pointerdown",
+    (ev) => {
+      let best = null;
+      for (const host of findHosts) {
+        if (host.root.contains(ev.target) && (!best || best.root.contains(host.root))) best = host;
+      }
+      findPointer.target = best;
+    },
+    true,
+  );
+  document.addEventListener("keydown", findKeydown);
+}
+
+function findAttach(root, options = {}) {
+  if (root._findHost) return;
+  const host = { root, options, _find: { open: false, matches: [], index: -1 } };
+  root._findHost = host;
+  findHosts.add(host);
+  findWireKeys();
+}
+
+function findDetach(root) {
+  const host = root._findHost;
+  if (!host) return;
+  findClose(host);
+  findHosts.delete(host);
+  if (findPointer.target === host) findPointer.target = null;
+  delete root._findHost;
+}
+
+UI.find = { attach: findAttach, detach: findDetach };
+
 // ---- src/10-effects.js
 // Screen effects requested by Python: toasts and ready-made dialogs (confirm, prompt, choose, alert).
 
@@ -6237,6 +6678,20 @@ UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksAhead, blocksGoing, blocksE
 
 // ---------------------------------------------------------------- the component
 
+/** Replaces a find match through the text's own input path: Python, undo and the synced copies stay in step. */
+function blocksFindReplace(el, range, text) {
+  if (el._node.p.readonly) return false;
+  const box = range.startContainer.parentElement?.closest(".ui-block-text, .ui-block-cell");
+  if (!box || !el.contains(box) || box.contentEditable === "false" || box.closest(".ui-block-view")) return false;
+  box.focus({ preventScroll: true });
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  if (text) document.execCommand("insertText", false, text);
+  else document.execCommand("delete");
+  return true;
+}
+
 UI.kind("block_editor", {
   create(node) {
     const el = UI.h("div", "ui-blocks");
@@ -6296,6 +6751,15 @@ UI.kind("block_editor", {
     if (!node.p.readonly) blocksMediaWire(el);
     blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
+    UI.find.attach(el, {
+      fallback: true,
+      groups: () =>
+        [...el.querySelectorAll(".ui-block-text,.ui-block-cell")].filter(
+          (box) => !box.closest(".ui-block-view") && box.closest(".ui-blocks") === el,
+        ),
+      editable: () => !el._node.p.readonly,
+      replace: (range, text) => blocksFindReplace(el, range, text),
+    });
     el._flush = () => blocksFlush(el);
     UI.held.add(el._flush);
     return el;
@@ -6305,6 +6769,7 @@ UI.kind("block_editor", {
     else if (name === "goto") UI.blocksFocus.blocksGoto(el, data);
   },
   removed(el) {
+    UI.find.detach(el);
     document.removeEventListener("selectionchange", el._onSel);
     UI.held.delete(el._flush);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
@@ -6378,15 +6843,46 @@ function blocksFocusOut(el, ev) {
 
 const KANBAN_SETTLE = 600; // ms until the board is rebuilt from Python's data, if it did not answer the move
 
-const kanbanFind = (cols, id) => {
-  for (const [ci, col] of cols.entries()) {
-    const ki = col.cards.findIndex((card) => card.id === id);
-    if (ki >= 0) return [ci, ki];
-  }
-  return [-1, -1];
-};
+const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.map((card) => ({ ...card })) }));
+const kanbanLaneCopy = (lanes) => (lanes || []).map((lane) => ({ ...lane }));
 
-const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.slice() }));
+function kanbanCellCards(el, ci, li) {
+  const lane = el._lanes[li];
+  if (!lane) return el._cols[ci].cards;
+  return el._cols[ci].cards.filter((card) => (card.lane ?? "") === lane.id);
+}
+
+const kanbanCellCount = (el, ci, li) => kanbanCellCards(el, ci, li).length;
+const kanbanCardAt = (el, ci, li, ki) => kanbanCellCards(el, ci, li)[ki];
+
+function kanbanFind(el, id) {
+  for (const [ci, col] of el._cols.entries()) {
+    const card = col.cards.find((c) => c.id === id);
+    if (!card) continue;
+    const li = el._lanes.length
+      ? Math.max(
+          0,
+          el._lanes.findIndex((lane) => lane.id === (card.lane ?? "")),
+        )
+      : 0;
+    const ki = kanbanCellCards(el, ci, li).findIndex((c) => c.id === id);
+    return [ci, li, ki];
+  }
+  return [-1, 0, -1];
+}
+
+function kanbanMoveCard(el, card, fromCi, toCi, toLi, toKi) {
+  const source = el._cols[fromCi];
+  const at = source.cards.indexOf(card);
+  if (at >= 0) source.cards.splice(at, 1);
+  const col = el._cols[toCi];
+  const lane = el._lanes[toLi];
+  if (lane) card.lane = lane.id;
+  const others = kanbanCellCards(el, toCi, toLi).filter((c) => c !== card);
+  if (toKi < others.length) col.cards.splice(col.cards.indexOf(others[toKi]), 0, card);
+  else if (others.length) col.cards.splice(col.cards.indexOf(others[others.length - 1]) + 1, 0, card);
+  else col.cards.push(card);
+}
 
 function kanbanCardEl(el, card) {
   const p = el._node.p;
@@ -6418,12 +6914,27 @@ function kanbanCardEl(el, card) {
   return box;
 }
 
-function kanbanAddEl(el, col) {
+function kanbanAddEl(el, col, lane) {
   const add = UI.h("button", "ui-kanban-add");
   add.type = "button";
   add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
-  add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
+  add.addEventListener("click", () => UI.emit(el._node.id, "add", el._lanes.length ? [col.id, lane.id] : col.id));
   return add;
+}
+
+function kanbanCellEl(el, col, lane, label, cards) {
+  const sec = UI.h("section", "ui-kanban-col");
+  sec.dataset.col = col.id;
+  if (lane) sec.dataset.lane = lane.id;
+  sec.setAttribute("aria-label", label);
+  const list = UI.h("div", "ui-kanban-list");
+  list.setAttribute("role", "list");
+  list.setAttribute("aria-label", label);
+  list.append(...cards.map((card) => kanbanCardEl(el, card)));
+  if (!cards.length) list.append(UI.h("div", "ui-kanban-empty", UI.t("board.empty")));
+  sec.append(list);
+  if (el._node.p.addable) sec.append(kanbanAddEl(el, col, lane));
+  return sec;
 }
 
 function kanbanRender(el) {
@@ -6431,26 +6942,45 @@ function kanbanRender(el) {
   const focused = grabbed ?? document.activeElement?.closest?.(".ui-kanban-card")?.dataset.card;
   el._rendering = true;
   el.classList.remove("reordering");
-  el._board.replaceChildren(
-    ...el._cols.map((col) => {
-      const sec = UI.h("section", "ui-kanban-col");
-      sec.dataset.col = col.id;
-      sec.setAttribute("aria-label", col.title);
-      const head = UI.h("div", "ui-kanban-head");
+  if (!el._lanes.length) {
+    el._board.classList.remove("lanes");
+    el._board.style.gridTemplateColumns = "";
+    el._board.replaceChildren(
+      ...el._cols.map((col) => {
+        const label = col.title;
+        const sec = kanbanCellEl(el, col, null, label, col.cards);
+        const head = UI.h("div", "ui-kanban-head");
+        head.append(
+          UI.h("h3", "ui-kanban-title", col.title),
+          UI.h("span", "ui-badge secondary", String(col.cards.length)),
+        );
+        sec.prepend(head);
+        return sec;
+      }),
+    );
+  } else {
+    el._board.classList.add("lanes");
+    el._board.style.gridTemplateColumns = `minmax(6rem, max-content) repeat(${el._cols.length}, minmax(11rem, 1fr))`;
+    const parts = [UI.h("div", "ui-kanban-corner")];
+    for (const col of el._cols) {
+      const head = UI.h("div", "ui-kanban-colhead");
       head.append(
         UI.h("h3", "ui-kanban-title", col.title),
         UI.h("span", "ui-badge secondary", String(col.cards.length)),
       );
-      const list = UI.h("div", "ui-kanban-list");
-      list.setAttribute("role", "list");
-      list.setAttribute("aria-label", col.title);
-      list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
-      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", UI.t("board.empty")));
-      sec.append(head, list);
-      if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
-      return sec;
-    }),
-  );
+      parts.push(head);
+    }
+    el._lanes.forEach((lane, li) => {
+      const title = UI.h("h3", "ui-kanban-lane-title", lane.title);
+      parts.push(title);
+      for (const col of el._cols) {
+        parts.push(
+          kanbanCellEl(el, col, lane, `${col.title} - ${lane.title}`, kanbanCellCards(el, el._cols.indexOf(col), li)),
+        );
+      }
+    });
+    el._board.replaceChildren(...parts);
+  }
   for (const card of el._board.querySelectorAll(".ui-kanban-card")) {
     card.classList.toggle("grabbed", card.dataset.card === grabbed);
   }
@@ -6468,60 +6998,102 @@ function kanbanSettle(el) {
   }, KANBAN_SETTLE);
 }
 
-function kanbanEmit(el, id, ci, ki) {
-  UI.emit(el._node.id, "move", [id, el._cols[ci].id, ki]);
+function kanbanEmit(el, id, ci, li, ki) {
+  const data = el._lanes.length ? [id, el._cols[ci].id, el._lanes[li].id, ki] : [id, el._cols[ci].id, ki];
+  UI.emit(el._node.id, "move", data);
   kanbanSettle(el);
 }
 
 // ---- keyboard: Space picks up and drops, arrows move, Esc cancels
 
-function kanbanHolds(el, card, [ci, ki]) {
+function kanbanHolds(el, card, [ci, li, ki]) {
   const col = el._cols[ci];
-  return UI.t("board.holds", { title: card.title, at: ki + 1, total: col.cards.length, column: col.title });
+  const total = kanbanCellCount(el, ci, li);
+  if (!el._lanes.length) {
+    return UI.t("board.holds", { title: card.title, at: ki + 1, total, column: col.title });
+  }
+  return UI.t("board.holds_lane", {
+    title: card.title,
+    at: ki + 1,
+    total,
+    column: col.title,
+    lane: el._lanes[li].title,
+  });
 }
 
 function kanbanGrabMove(el, key) {
   const g = el._grab;
-  const [ci, ki] = kanbanFind(el._cols, g.id);
+  const [ci, li, ki] = kanbanFind(el, g.id);
+  const horizontal = key === "ArrowLeft" || key === "ArrowRight";
   const vertical = key === "ArrowUp" || key === "ArrowDown";
-  const dc = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
-  const nc = vertical ? ci : ci + dc;
-  if (nc < 0 || nc >= el._cols.length) return;
-  const room = el._cols[nc].cards.length - (nc === ci ? 1 : 0);
-  const nk = Math.max(0, Math.min(vertical ? ki + (key === "ArrowUp" ? -1 : 1) : ki, room));
-  if (nc === ci && nk === ki) return;
-  const [card] = el._cols[ci].cards.splice(ki, 1);
-  el._cols[nc].cards.splice(nk, 0, card);
+  if (!horizontal && !vertical) return;
+  let nc = ci;
+  let nli = li;
+  let nk = ki;
+  if (horizontal) {
+    nc = ci + (key === "ArrowLeft" ? -1 : 1);
+    if (nc < 0 || nc >= el._cols.length) return;
+    const room = kanbanCellCount(el, nc, li) - (nc === ci ? 1 : 0);
+    nk = Math.max(0, Math.min(ki, room));
+  } else {
+    const dir = key === "ArrowUp" ? -1 : 1;
+    const room = kanbanCellCount(el, ci, li) - 1;
+    const next = ki + dir;
+    if (next >= 0 && next <= room) {
+      nk = next;
+    } else if (el._lanes.length > 1) {
+      nli = li + dir;
+      if (nli < 0 || nli >= el._lanes.length) return;
+      nk = Math.max(0, Math.min(ki, kanbanCellCount(el, ci, nli)));
+    } else return;
+  }
+  if (nc === ci && nli === li && nk === ki) return;
+  const card = kanbanCardAt(el, ci, li, ki);
+  kanbanMoveCard(el, card, ci, nc, nli, nk);
   kanbanRender(el);
-  UI.drag.say(el, kanbanHolds(el, card, [nc, nk]));
+  UI.drag.say(el, kanbanHolds(el, card, [nc, nli, nk]));
 }
 
 function kanbanDrop(el, cancel) {
   const g = el._grab;
   el._grab = null;
-  const [ci, ki] = kanbanFind(el._cols, g.id);
-  const card = el._cols[ci].cards[ki];
-  if (cancel || (ci === g.from[0] && ki === g.from[1])) {
+  const [ci, li, ki] = kanbanFind(el, g.id);
+  const card = kanbanCardAt(el, ci, li, ki);
+  const same = ci === g.from[0] && li === g.from[1] && ki === g.from[2];
+  if (cancel || same) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
     UI.drag.say(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
     return;
   }
   kanbanRender(el);
-  UI.drag.say(el, UI.t("board.dropped", { holds: kanbanHolds(el, card, [ci, ki]) }));
-  kanbanEmit(el, g.id, ci, ki);
+  UI.drag.say(el, UI.t("board.dropped", { holds: kanbanHolds(el, card, [ci, li, ki]) }));
+  kanbanEmit(el, g.id, ci, li, ki);
 }
 
 function kanbanFocusNear(el, card, key) {
-  const cards = [...card.parentElement.querySelectorAll(".ui-kanban-card")];
-  const at = cards.indexOf(card);
-  if (key === "ArrowUp" || key === "ArrowDown") cards[at + (key === "ArrowUp" ? -1 : 1)]?.focus();
-  else {
-    const cols = [...el._board.querySelectorAll(".ui-kanban-col")];
-    const next = cols[cols.indexOf(card.closest(".ui-kanban-col")) + (key === "ArrowLeft" ? -1 : 1)];
-    const there = next?.querySelectorAll(".ui-kanban-card");
-    there?.[Math.min(at, there.length - 1)]?.focus();
+  const [ci, li, ki] = kanbanFind(el, card.dataset.card);
+  let next;
+  if (key === "ArrowUp" || key === "ArrowDown") {
+    const dir = key === "ArrowUp" ? -1 : 1;
+    next = kanbanCellCards(el, ci, li)[ki + dir];
+    if (!next && el._lanes.length > 1) {
+      for (let at = li + dir; at >= 0 && at < el._lanes.length; at += dir) {
+        const cards = kanbanCellCards(el, ci, at);
+        if (cards.length) {
+          next = dir < 0 ? cards[cards.length - 1] : cards[0];
+          break;
+        }
+      }
+    }
+  } else {
+    const nc = ci + (key === "ArrowLeft" ? -1 : 1);
+    if (nc >= 0 && nc < el._cols.length) {
+      const cards = kanbanCellCards(el, nc, li);
+      next = cards[Math.min(ki, cards.length - 1)];
+    }
   }
+  if (next) el._board.querySelector(`[data-card="${CSS.escape(next.id)}"]`)?.focus();
 }
 
 function kanbanKey(el, card, ev) {
@@ -6535,10 +7107,10 @@ function kanbanKey(el, card, ev) {
       UI.emit(el._node.id, "open", id);
     } else if (movable && (ev.key === " " || ev.key === "Enter")) {
       ev.preventDefault();
-      const at = kanbanFind(el._cols, id);
+      const at = kanbanFind(el, id);
       el._grab = { id, from: at };
       card.classList.add("grabbed");
-      UI.drag.say(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
+      UI.drag.say(el, UI.t("board.picked_up", { holds: kanbanHolds(el, kanbanCardAt(el, ...at), at) }));
     } else if (arrow) {
       ev.preventDefault();
       kanbanFocusNear(el, card, ev.key);
@@ -6558,16 +7130,48 @@ function kanbanKey(el, card, ev) {
 
 function kanbanPointer(el, card, ev) {
   if (ev.button !== 0 || el._grab) return;
-  const cols = [...el._board.querySelectorAll(".ui-kanban-col")];
-  const lists = cols.map((c) => c.querySelector(".ui-kanban-list"));
-  const rects = cols.map((c) => c.getBoundingClientRect());
-  const items = lists.map((l) => [...l.querySelectorAll(".ui-kanban-card")]);
+  const laneMode = el._lanes.length > 0;
+  const cells = [...el._board.querySelectorAll(".ui-kanban-col")];
+  if (!cells.length) return;
+  const lists = cells.map((cell) => cell.querySelector(".ui-kanban-list"));
+  const rects = cells.map((cell) => cell.getBoundingClientRect());
+  const cellCoords = cells.map((cell, index) => {
+    const ci = el._cols.findIndex((col) => col.id === cell.dataset.col);
+    const li = laneMode
+      ? Math.max(
+          0,
+          el._lanes.findIndex((lane) => lane.id === cell.dataset.lane),
+        )
+      : 0;
+    return { cell, ci, li, index };
+  });
+  const cellMap = new Map(cellCoords.map((entry) => [`${entry.ci}:${entry.li}`, entry.index]));
+  const items = lists.map((list) => [...list.querySelectorAll(".ui-kanban-card")]);
   const boxes = new Map(items.flat().map((c) => [c, c.getBoundingClientRect()]));
-  const from = [lists.indexOf(card.parentElement), items[lists.indexOf(card.parentElement)].indexOf(card)];
+  const fromEntry = cellCoords.find((entry) => entry.cell === card.closest(".ui-kanban-col"));
+  if (!fromEntry) return;
+  const fromCell = fromEntry.index;
+  const fromKi = items[fromCell].indexOf(card);
   const me = boxes.get(card);
-  const step = me.height + (Number.parseFloat(getComputedStyle(lists[0]).rowGap) || 0);
+  if (fromKi < 0 || !me) return;
+  const step = me.height + (Number.parseFloat(getComputedStyle(lists[fromCell]).rowGap) || 0);
   const shifts = new Map();
-  let to = from;
+  const origin = rects[0];
+  const colRects = el._cols.map((_, ci) => rects[cellCoords.find((entry) => entry.ci === ci)?.index ?? 0]);
+  const laneRects = laneMode
+    ? el._lanes.map((_, li) => rects[cellCoords.find((entry) => entry.li === li)?.index ?? 0])
+    : [origin];
+  const columnAt = (x) => {
+    for (let i = 0; i < colRects.length; i++) if (x < colRects[i].right) return i;
+    return colRects.length - 1;
+  };
+  const laneAt = (y) => {
+    if (!laneMode) return 0;
+    for (let i = 0; i < laneRects.length; i++) if (y < laneRects[i].bottom) return i;
+    return laneRects.length - 1;
+  };
+  let toCell = fromCell;
+  let toKi = fromKi;
   el._dragged = false;
   const start = () => {
     el._dragged = true;
@@ -6576,32 +7180,32 @@ function kanbanPointer(el, card, ev) {
   };
   const move = (e) => {
     // the page scrolled mid-drag: boxes were measured at the start, so subtract how far the board moved
-    const now = cols[0].getBoundingClientRect();
-    const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
-    const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
+    const now = cells[0].getBoundingClientRect();
+    const dx = e.clientX - ev.clientX - (now.left - origin.left);
+    const dy = e.clientY - ev.clientY - (now.top - origin.top);
     card.style.transform = `translate(${dx}px, ${dy}px) rotate(1.5deg)`;
     const cx = me.left + me.width / 2 + dx;
     const cy = me.top + me.height / 2 + dy;
-    const over = rects.findIndex((r) => cx >= r.left && cx < r.right);
-    const ci = over < 0 ? (cx < rects[0].left ? 0 : rects.length - 1) : over;
-    const others = items[ci].filter((c) => c !== card);
-    to = [ci, others.filter((c) => cy > boxes.get(c).top + boxes.get(c).height / 2).length];
-    cols.forEach((col, k) => {
-      col.classList.toggle("over", k === ci && k !== from[0]);
+    const target = cellMap.get(`${columnAt(cx)}:${laneAt(cy)}`) ?? fromCell;
+    const others = items[target].filter((c) => c !== card);
+    toCell = target;
+    toKi = others.filter((c) => cy > boxes.get(c).top + boxes.get(c).height / 2).length;
+    cells.forEach((cell, k) => {
+      cell.classList.toggle("over", k === target && k !== fromCell);
     });
     items.forEach((cards, k) => {
       cards.forEach((c, j) => {
         if (c === card) return;
         const kk = items[k].filter((x) => x !== card).indexOf(c);
-        const shift = (k === from[0] && j > from[1] ? -step : 0) + (k === to[0] && kk >= to[1] ? step : 0);
+        const shift = (k === fromCell && j > fromKi ? -step : 0) + (k === toCell && kk >= toKi ? step : 0);
         shifts.set(c, shift);
         c.style.transform = shift ? `translateY(${shift}px)` : "";
       });
     });
   };
   const end = (dropped) => {
-    for (const c of cols) c.classList.remove("over");
-    const changed = dropped && (to[0] !== from[0] || to[1] !== from[1]);
+    for (const cell of cells) cell.classList.remove("over");
+    const changed = dropped && (toCell !== fromCell || toKi !== fromKi);
     if (!changed) {
       for (const c of items.flat()) c.style.transform = "";
       card.addEventListener("transitionend", () => el.classList.remove("reordering"), { once: true });
@@ -6609,17 +7213,18 @@ function kanbanPointer(el, card, ev) {
       return;
     }
     // snaps into the new place and waits for Python to send the board in the new order
-    const others = items[to[0]].filter((c) => c !== card);
-    const list = lists[to[0]].getBoundingClientRect();
-    const now = cols[0].getBoundingClientRect(); // the boxes are the ones from the start: subtract what the page scrolled
-    const left = list.left - (now.left - rects[0].left);
-    const prev = others[to[1] - 1];
+    const others = items[toCell].filter((c) => c !== card);
+    const list = lists[toCell].getBoundingClientRect();
+    const now = cells[0].getBoundingClientRect(); // the boxes are the ones from the start: subtract what the page scrolled
+    const left = list.left - (now.left - origin.left);
+    const prev = others[toKi - 1];
     const top = prev
       ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height
-      : list.top - (now.top - rects[0].top);
+      : list.top - (now.top - origin.top);
     card.classList.add("settling");
     card.style.transform = `translate(${left - me.left}px, ${top - me.top}px)`;
-    kanbanEmit(el, card.dataset.card, to[0], to[1]);
+    const target = cellCoords[toCell];
+    kanbanEmit(el, card.dataset.card, target.ci, target.li, toKi);
   };
   UI.drag.track(ev, { start, move, end });
 }
@@ -6633,7 +7238,13 @@ UI.kind("kanban", {
     if (node.p.label) board.setAttribute("aria-label", node.p.label);
     const live = UI.drag.region("assertive");
     el.append(board, live);
-    Object.assign(el, { _board: board, _live: live, _cols: kanbanCopy(node.p.columns), _grab: null });
+    Object.assign(el, {
+      _board: board,
+      _live: live,
+      _cols: kanbanCopy(node.p.columns),
+      _lanes: kanbanLaneCopy(node.p.lanes),
+      _grab: null,
+    });
     el._node = node; // the first draw already needs the node (the core restores it later)
     kanbanRender(el);
     // focus leaves with a card picked up: drops it back in place
@@ -6643,10 +7254,11 @@ UI.kind("kanban", {
     return el;
   },
   update(el, prop) {
-    if (prop !== "columns") return false;
+    if (prop !== "columns" && prop !== "lanes") return false;
     clearTimeout(el._settle);
     el._grab = null;
     el._cols = kanbanCopy(el._node.p.columns);
+    el._lanes = kanbanLaneCopy(el._node.p.lanes);
     kanbanRender(el);
     return true;
   },
@@ -8008,7 +8620,14 @@ UI.kind("chat", {
       follow();
     }).observe(list, { childList: true, subtree: true, characterData: true });
     queueMicrotask(follow);
+    UI.find.attach(el, {
+      fallback: true,
+      scopes: () => [...el.querySelectorAll(".ui-chat-text")].filter((text) => !text.closest("[hidden]")),
+    });
     return el;
+  },
+  removed(el) {
+    UI.find.detach(el);
   },
   update(el, prop, value) {
     if (prop !== "empty") return false;
@@ -9392,7 +10011,11 @@ for (const [kind, cls] of [
       const el = UI.h("div", cls);
       el.innerHTML = node.p.html;
       enableCopy(el);
+      if (kind === "markdown") UI.find.attach(el);
       return el;
+    },
+    removed(el) {
+      UI.find.detach(el);
     },
     update(el, prop, value) {
       if (prop === "html") {
@@ -15601,12 +16224,13 @@ const GRID_MAX_PASTE = 2000; // cells of one paste; Python refuses more
 const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
 const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
 const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
-const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [] };
+const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [], rating: null, progress: null };
 
 const gridNorm = (v) => (v === "" || (Array.isArray(v) && !v.length) ? null : (v ?? null));
 const gridSame = (a, b) => JSON.stringify(gridNorm(a)) === JSON.stringify(gridNorm(b));
 const gridEmpty = (col) => GRID_EMPTY[col.type] ?? null;
 const gridCanEdit = (el, col) => !!el._node.p.editable && col.editable !== false;
+const gridMax = (col) => Number(col.max) || (col.type === "rating" ? 5 : 100);
 
 const gridDateText = (iso) => UI.fmt.dateInput(iso);
 
@@ -15616,7 +16240,8 @@ const gridDateIso = (text) => UI.fmt.dateParse(text) || UI.fmt.isoParse(text) ||
 /** The value as text: what the edit field shows and what goes to the clipboard. */
 function gridText(col, v) {
   if (v == null) return "";
-  if (col.type === "number") return String(v).replace(".", UI.locale.decimal);
+  if (col.type === "number" || col.type === "progress") return String(v).replace(".", UI.locale.decimal);
+  if (col.type === "rating") return String(v);
   if (col.type === "checkbox") return v ? "true" : "false";
   if (col.type === "multi") return v.join(", ");
   if (col.type === "date") return gridDateText(v);
@@ -15674,6 +16299,20 @@ function gridParse(col, text) {
     case "url":
       hit = !text.trim() || GRID_URL.test(text.trim()) ? { value: text.trim() } : null;
       break;
+    case "rating": {
+      const n = gridNumber(text);
+      if (Number.isNaN(n)) hit = null;
+      else if (n === null) hit = { value: null };
+      else hit = Number.isInteger(n) && n >= 0 && n <= gridMax(col) ? { value: n } : null;
+      break;
+    }
+    case "progress": {
+      const n = gridNumber(text);
+      if (Number.isNaN(n)) hit = null;
+      else if (n === null) hit = { value: null };
+      else hit = n >= 0 && n <= gridMax(col) ? { value: n } : null;
+      break;
+    }
     default:
       hit = { value: text };
   }
@@ -15681,7 +16320,30 @@ function gridParse(col, text) {
 }
 
 function gridBadge(col, opt) {
-  return UI.h("span", `ui-badge ${GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length]}`, opt);
+  const tone = col.tones?.[opt] ?? GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length];
+  return UI.h("span", `ui-badge ${tone}`, opt);
+}
+
+/** The stars of a rating cell (display only: the cell opens the star picker). */
+function gridStars(max, value) {
+  const wrap = UI.h("span", "ui-rating ui-grid-stars");
+  for (let n = 1; n <= max; n++) {
+    const star = UI.h("span", `ui-rating-star ui-grid-star${n <= (value || 0) ? " filled" : ""}`);
+    star.setAttribute("aria-hidden", "true");
+    star.append(UI.icon(UI.ICONS.star, 14));
+    wrap.append(star);
+  }
+  return wrap;
+}
+
+function gridProgress(value, max) {
+  const wrap = UI.h("div", "ui-grid-progress");
+  const bar = UI.h("progress", "ui-progress");
+  bar.max = max;
+  bar.value = Number(value);
+  const share = (Number(value) / max) * 100;
+  wrap.append(bar, UI.h("span", "ui-grid-progress-text", UI.fmt.percent(share, 0)));
+  return wrap;
 }
 
 /** Draws the value inside the cell, by type. */
@@ -15702,7 +16364,9 @@ function gridPaint(cell, col, v) {
   else if (col.type === "number" && v != null) {
     const text = col.format === "money" ? UI.fmt.money(v) : UI.fmt.number(v, GRID_NUMBER_DIGITS);
     kids.push(UI.h("span", "ui-grid-text", text));
-  } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
+  } else if (col.type === "rating" && v != null) kids.push(gridStars(gridMax(col), v));
+  else if (col.type === "progress" && v != null) kids.push(gridProgress(v, gridMax(col)));
+  else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
   cell.replaceChildren(...kids);
@@ -15746,12 +16410,13 @@ function gridEdit(el, r, c, seed) {
   const col = el._cols[c];
   if (el._editing || !gridCanEdit(el, col) || col.type === "checkbox") return;
   if (col.type === "select" || col.type === "multi") return gridPicker(el, r, c, seed);
+  if (col.type === "rating") return gridRating(el, r, c);
   const cell = el._cells[r][c];
   const input = UI.h("input", "ui-grid-input");
   input.type = "text";
   input.value = seed ?? gridText(col, el._rows[r].v[col.key]);
   input.setAttribute("aria-label", col.title);
-  if (col.type === "number") input.inputMode = "decimal";
+  if (col.type === "number" || col.type === "progress") input.inputMode = "decimal";
   if (col.type === "date") input.placeholder = UI.fmt.datePlaceholder();
   const ed = { id: el._rows[r].id, key: col.key, r, c, input };
   el._editing = ed;
@@ -15940,6 +16605,88 @@ function gridPicker(el, r, c, seed) {
   pop.showPopover();
   ed.place();
   input.focus();
+}
+
+// ---------------------------------------------------------------- star picker (rating)
+
+function gridRating(el, r, c) {
+  const col = el._cols[c];
+  const max = gridMax(col);
+  const pop = UI.h("div", "ui-grid-picker ui-grid-rating-pop");
+  pop.setAttribute("popover", "auto");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", col.title);
+  const group = UI.h("div", "ui-rating");
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", col.title);
+  const ed = { id: el._rows[r].id, key: col.key, r, c, picker: true, pop };
+  el._editing = ed;
+  const st = { value: Number(el._rows[r].v[col.key]) || 0 };
+  const stars = [];
+  const sync = () => {
+    stars.forEach((star, i) => {
+      const n = i + 1;
+      star.setAttribute("aria-checked", String(n === st.value));
+      star.classList.toggle("filled", n <= st.value);
+      star.tabIndex = n === (st.value || 1) ? 0 : -1;
+    });
+  };
+  const choose = (value) => {
+    pop.hidePopover();
+    gridCommit(el, [[r, c, value]]);
+  };
+  for (let n = 1; n <= max; n++) {
+    const star = UI.glyph("button", "ui-rating-star", "star", 20);
+    star.type = "button";
+    star.dataset.star = String(n);
+    star.setAttribute("role", "radio");
+    star.setAttribute("aria-label", UI.t("common.n_of", { n, total: max }));
+    star.addEventListener("click", () => choose(n));
+    stars.push(star);
+    group.append(star);
+  }
+  group.addEventListener("keydown", (ev) => {
+    const cur = st.value || 0;
+    const controls = {
+      ArrowRight: () => Math.min(max, cur + 1),
+      ArrowUp: () => Math.min(max, cur + 1),
+      ArrowLeft: () => Math.max(0, cur - 1),
+      ArrowDown: () => Math.max(0, cur - 1),
+      Home: () => 1,
+      End: () => max,
+      Delete: () => 0,
+      0: () => 0,
+    };
+    if (controls[ev.key]) {
+      ev.preventDefault();
+      st.value = controls[ev.key]();
+      sync();
+      stars[Math.max(0, st.value || 1) - 1]?.focus();
+    } else if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      const at = Number(document.activeElement?.dataset?.star) || st.value || 1;
+      choose(at);
+    }
+  });
+  sync();
+  pop.append(group);
+  if (!col.required) {
+    const clear = UI.h("button", "ui-grid-rating-clear", UI.t("common.clear"));
+    clear.type = "button";
+    clear.addEventListener("click", () => choose(null));
+    pop.append(clear);
+  }
+  pop.addEventListener("toggle", (ev) => {
+    if (ev.newState !== "closed") return;
+    pop.remove();
+    el._editing = null;
+    gridFocusCur(el);
+  });
+  ed.place = () => positionPanel(pop, el._cells[ed.r][ed.c], { side: "bottom", align: "start", gap: 2 });
+  el.append(pop);
+  pop.showPopover();
+  ed.place();
+  stars[Math.max(0, st.value || 1) - 1]?.focus();
 }
 
 // ---------------------------------------------------------------- clipboard (TSV)
@@ -16204,7 +16951,8 @@ function gridClick(el, ev) {
   const col = el._cols[cell._c];
   if (col.type === "url" && (ev.ctrlKey || ev.metaKey)) gridOpenLink(el, cell._r, cell._c);
   else if (col.type === "checkbox" && ev.target.closest(".ui-grid-box")) gridToggle(el);
-  else if ((col.type === "select" || col.type === "multi") && cell._again) gridEdit(el, cell._r, cell._c);
+  else if ((col.type === "select" || col.type === "multi" || col.type === "rating") && cell._again)
+    gridEdit(el, cell._r, cell._c);
   cell._again = false;
 }
 
@@ -16248,8 +16996,50 @@ function gridMenu(el, ev) {
   item.focus();
 }
 
+// ---------------------------------------------------------------- row handle
+
+function gridRowDrag(el, rowEl, ev) {
+  if (ev.button !== 0 || el._editing || el._win) return;
+  const rows = el._rowEls.filter(Boolean);
+  const from = rows.indexOf(rowEl);
+  if (from < 0 || rows.length < 2) return;
+  const boxes = rows.map((row) => row.getBoundingClientRect());
+  const me = boxes[from];
+  const id = el._rows[from]?.id;
+  const step = me.height;
+  let to = from;
+  const start = () => {
+    el.classList.add("reordering");
+    rowEl.classList.add("dragging");
+  };
+  const move = (e) => {
+    if (!el.isConnected) return;
+    const dy = e.clientY - ev.clientY;
+    rowEl.style.transform = `translateY(${dy}px)`;
+    const cy = me.top + me.height / 2 + dy;
+    let count = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (i !== from && boxes[i].top + boxes[i].height / 2 < cy) count++;
+    }
+    to = count;
+    rows.forEach((row, i) => {
+      if (i === from) return;
+      const shift = (to < from && i >= to && i < from ? step : 0) + (to > from && i > from && i <= to ? -step : 0);
+      row.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const end = (dropped) => {
+    el.classList.remove("reordering");
+    rowEl.classList.remove("dragging");
+    for (const row of rows) row.style.transform = "";
+    // rows replaced by Python during the drag: `from` may name another row now, so the drop is ignored
+    if (dropped && to !== from && el._rows[from]?.id === id) gridMoveRow(el, from, to);
+  };
+  UI.drag.track(ev, { start, move, end });
+}
+
 // used by grid.js: Biome looks at one file at a time and would flag them as unused
-UI.gridPointer = { down: gridPointer, click: gridClick, menu: gridMenu };
+UI.gridPointer = { down: gridPointer, click: gridClick, menu: gridMenu, rowDrag: gridRowDrag };
 
 // ---- src/kinds/grid/select.js
 // DataGrid: selection, focus, range actions and the keyboard (cells, header and the checkbox column).
@@ -16410,8 +17200,46 @@ function gridFocusCheck(el, r) {
   else el._checks[r].focus();
 }
 
+function gridMoveRow(el, from, to) {
+  if (from === to || from < 0 || to < 0 || to >= el._rows.length) return;
+  const item = el._rows[from];
+  const next = el._rows.slice();
+  next.splice(from, 1);
+  next.splice(to, 0, item);
+  const active = document.activeElement;
+  const oldRow = el._rowEls[from];
+  const wasHandle = active?.classList?.contains("ui-grid-handle") && oldRow?.contains(active);
+  const wasCheck = active?._chk === true && oldRow?.contains(active);
+  el._rows = next;
+  el._refusedMove = true;
+  gridRenderBody(el);
+  if (wasHandle) el._rowEls[to]?.querySelector(".ui-grid-handle")?.focus();
+  else if (wasCheck) el._checks[to]?.focus();
+  UI.emit(el._node.id, "row_move", [item.id, to]);
+  gridSettle(el);
+  gridSay(el, UI.t("grid.row_moved", { n: to + 1, total: next.length }));
+}
+
+/** Alt+Up/Down: moves the row at `r` one place, or says it is already at the edge. */
+function gridRowStep(el, r, dir) {
+  if (!el._node.p.row_movable || el._win || el._rows.length < 2) return false;
+  const to = r + dir;
+  if (to < 0 || to >= el._rows.length) {
+    gridSay(el, UI.t(dir < 0 ? "grid.row_first" : "grid.row_last", { n: r + 1 }));
+    return true;
+  }
+  gridMoveRow(el, r, to);
+  return true;
+}
+
 function gridCheckKey(el, ev) {
   const r = ev.target._r;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const altMove = ev.altKey && !mod && !ev.shiftKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown");
+  if (altMove && gridRowStep(el, r, ev.key === "ArrowUp" ? -1 : 1)) {
+    ev.preventDefault();
+    return;
+  }
   if (ev.key === "ArrowUp") {
     if (r > 0) gridFocusCheck(el, r - 1);
     else gridFocusHead(el, -1);
@@ -16434,6 +17262,11 @@ function gridKey(el, ev) {
   if (!el._cur || ev.target._r === undefined) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const { r, c } = el._cur;
+  const altMove = ev.altKey && !mod && !ev.shiftKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown");
+  if (altMove && gridRowStep(el, r, ev.key === "ArrowUp" ? -1 : 1)) {
+    ev.preventDefault();
+    return;
+  }
   const col = el._cols[c];
   const far = mod ? Number.POSITIVE_INFINITY : 1;
   const arrows = { ArrowUp: [-far, 0], ArrowDown: [far, 0], ArrowLeft: [0, -far], ArrowRight: [0, far] };
@@ -16575,8 +17408,10 @@ function gridWinPut(el, r, row) {
   el._rows[r] = row;
   if (!el._rowEls[r]) return; // not drawn: `gridWinFill` draws it
   if (had?.id !== row.id) return gridWinDrop(el, r); // another row came to this place
+  gridRowTone(el._rowEls[r], row);
   el._cols.forEach((col, c) => {
     const cell = el._cells[r][c];
+    gridTone(cell, row, col);
     if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], had.v[col.key])) {
       gridPaint(cell, col, row.v[col.key]);
     }
@@ -16718,7 +17553,7 @@ UI.gridWin = {
 
 const GRID_SETTLE = 600; // ms until the grid is rebuilt from Python's data, if it did not answer the edit
 
-const gridClone = (rows) => rows.map((r) => ({ id: r.id, v: { ...r.v } }));
+const gridClone = (rows) => rows.map((r) => ({ ...r, v: { ...r.v }, ...(r.tones ? { tones: { ...r.tones } } : {}) }));
 /** A grid position: indexes and also the row id and column key, which survive a redraw. */
 const gridAt = (el, r, c) => ({ r, c, id: el._rows[r]?.id, key: el._cols[c]?.key });
 
@@ -16751,11 +17586,23 @@ function gridPaintChecks(el) {
   el._all.indeterminate = n > 0 && n < el._rows.length;
 }
 
+function gridTone(cell, row, col) {
+  const tone = row.tones?.[col.key];
+  if (tone && tone !== "default") cell.dataset.tone = tone;
+  else delete cell.dataset.tone;
+}
+
+function gridRowTone(rowEl, row) {
+  if (row.tone && row.tone !== "default") rowEl.dataset.tone = row.tone;
+  else delete rowEl.dataset.tone;
+}
+
 function gridRowEl(el, row, r) {
   const rowEl = UI.h("div", "ui-grid-row");
   rowEl.setAttribute("role", "row");
   rowEl.setAttribute("aria-rowindex", String(r + 2));
   rowEl._r = r;
+  gridRowTone(rowEl, row);
   const check = UI.h("div", "ui-grid-cell ui-grid-checkcell");
   check.setAttribute("role", "gridcell");
   check.setAttribute("aria-colindex", "1");
@@ -16772,6 +17619,15 @@ function gridRowEl(el, row, r) {
     gridPaintChecks(el);
   });
   check.append(box);
+  if (el._node.p.row_movable) {
+    const grip = UI.h("button", "ui-grid-handle");
+    grip.type = "button";
+    grip.tabIndex = -1;
+    grip.setAttribute("aria-label", UI.t("grid.move_row", { n: r + 1 }));
+    grip.append(UI.icon(el._node.p.grip_icon, 14));
+    UI.drag.press(grip, (ev) => UI.gridPointer.rowDrag(el, rowEl, ev));
+    check.append(grip);
+  }
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
     const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
@@ -16783,6 +17639,7 @@ function gridRowEl(el, row, r) {
     cell._r = r;
     cell._c = c;
     gridPaint(cell, col, row.v[col.key]);
+    gridTone(cell, row, col);
     return cell;
   });
   rowEl.append(...cells);
@@ -16868,10 +17725,14 @@ function gridSettle(el) {
     if (!el.isConnected) return;
     if (el._editing) return gridSettle(el);
     if (el._win) return UI.gridWin.refetch(el);
-    if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
+    if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) {
+      el._refusedMove = false;
+      return;
+    }
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, UI.t("grid.value_refused"));
+    gridSay(el, UI.t(el._refusedMove ? "grid.row_move_refused" : "grid.value_refused"));
+    el._refusedMove = false;
   }, GRID_SETTLE);
 }
 
@@ -16885,6 +17746,7 @@ function gridMake(node) {
   table.setAttribute("aria-multiselectable", "true");
   if (node.p.label) table.setAttribute("aria-label", node.p.label);
   if (!node.p.editable) table.setAttribute("aria-readonly", "true");
+  if (node.p.row_movable) table.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
   const head = UI.h("div", "ui-grid-head");
   head.setAttribute("role", "row");
   head.setAttribute("aria-rowindex", "1");
@@ -16946,10 +17808,13 @@ function gridMake(node) {
 function gridRows(el) {
   const next = gridClone(el._node.p.rows);
   clearTimeout(el._settle);
+  el._refusedMove = false;
   if (next.length === el._rows.length && next.every((row, r) => row.id === el._rows[r].id)) {
     next.forEach((row, r) => {
+      gridRowTone(el._rowEls[r], row);
       el._cols.forEach((col, c) => {
         const cell = el._cells[r][c];
+        gridTone(cell, row, col);
         if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], el._rows[r].v[col.key])) {
           gridPaint(cell, col, row.v[col.key]);
         }
@@ -16986,6 +17851,11 @@ UI.kind("datagrid", {
         el._reset.clear();
       }
       gridRender(el);
+      if (el._win) UI.gridWin.refresh(el); // cached rows carry the old tones; ask Python again with the new columns
+    } else if (prop === "row_movable" || prop === "grip_icon") {
+      gridRender(el);
+    } else if (prop === "row_rules") {
+      if (el._win) UI.gridWin.refresh(el);
     } else return prop === "add_icon";
     return true;
   },
@@ -17635,6 +18505,7 @@ UI.kind("sidebar-trigger", {
 UI.kind("sidebar-group", {
   create(node) {
     const el = UI.h("div", "ui-sidebar-group");
+    el.classList.toggle("has-rail", !!node.p.rail);
     el.setAttribute("role", "group");
     if (node.p.label) {
       const label = UI.h("div", "ui-sidebar-group-label", node.p.label);
@@ -17644,7 +18515,14 @@ UI.kind("sidebar-group", {
     }
     return el;
   },
+  update(el, prop, value) {
+    if (prop !== "rail") return false;
+    el.classList.toggle("has-rail", !!value);
+    return true;
+  },
 });
+
+UI.kind("sidebar-rail", { create: () => UI.h("div", "ui-sidebar-rail") });
 
 UI.kind("bottom-nav", {
   create(node) {
@@ -22204,7 +23082,10 @@ function formComboboxController(wrap, input, popup, chips, p) {
     input.removeAttribute("aria-activedescendant");
     st.active = -1;
     restoreInput();
-    if (refocus) input.focus();
+    if (refocus) {
+      input.focus();
+      input.select();
+    }
   };
   const open = () => {
     if (input.disabled || st.open) return;
@@ -22215,6 +23096,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     st.active = Math.max(0, formFindOption(st.options, st.value));
     refresh();
     formFlip(popup);
+    input.select(); // a mouse click leaves the caret in the label; the next key starts a new search
   };
   const choose = (i) => {
     const opt = st.visible[i];

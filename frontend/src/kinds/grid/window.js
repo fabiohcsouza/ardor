@@ -105,8 +105,10 @@ function gridWinPut(el, r, row) {
   el._rows[r] = row;
   if (!el._rowEls[r]) return; // not drawn: `gridWinFill` draws it
   if (had?.id !== row.id) return gridWinDrop(el, r); // another row came to this place
+  gridRowTone(el._rowEls[r], row);
   el._cols.forEach((col, c) => {
     const cell = el._cells[r][c];
+    gridTone(cell, row, col);
     if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], had.v[col.key])) {
       gridPaint(cell, col, row.v[col.key]);
     }

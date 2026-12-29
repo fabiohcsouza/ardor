@@ -2,6 +2,38 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+### Added
+
+- `DataGrid`: `GridColumn(rules=...)` and `DataGrid(row_rules=...)` paint cell and row tones from `GridRule`s (the
+  first match wins). `on_row_move=` adds a drag handle and Alt+Up/Down row moves; `GridRowMove` holds the row id and
+  new position, and `move.apply(rows)` returns the new order. Rules apply in a windowed grid too; row moves are off
+  while it is windowed. `DataView(on_row_move=...)` turns them on in the table view while no search, filter or sort
+  is active.
+- `DataGrid`: `select` and `multi` options take a `(text, tone)` pair, and `rating` and `progress` are column types
+  with `max=`. The same option tones and types are on `DataField` (in the `DataView` table, form, filters, sort and
+  CSV) and `Property`, with `Rating` and progress controls.
+- `Kanban`: `lanes=` and `KanbanLane` add swimlanes. `KanbanCard(lane=)` places a card, `on_move` receives a
+  `KanbanLaneMove(card, column, lane, index)`, `on_add` a `KanbanCell`, and `ViewSpec(swimlane_by=)` gives a
+  `DataView` board a second grouping.
+- Find in `BlockEditor`, `Markdown` and `Chat`: Ctrl+F (Cmd+F on macOS) opens a find bar in the component (in
+  `Markdown`, after a focus, selection or click inside), highlights the matches and steps through them with Enter
+  and Shift+Enter. `BlockEditor` also replaces one match or all of them through its own edit and undo path; a
+  read-only editor finds without replace.
+- `SidebarGroup(label, *children, collapsed=(NavItem(...), ...))`: the icons the group shows while the sidebar is
+  collapsed, in place of its wider children.
+
+### Changed
+
+- A collapsed `Sidebar` hides children that are not `NavItem` or `NavAction` instead of squeezing them into the
+  rail. `SidebarFooter` keeps icon-only buttons, `SidebarTrigger` and avatars, and hides the rest.
+
+### Fixed
+
+- `Combobox`: a click selects the text of the field, and choosing an option selects it again, so typing starts a new
+  search instead of appending to the current label.
+
 ## 0.0.71 (2026-12-28)
 
 ### Added

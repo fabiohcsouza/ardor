@@ -37,7 +37,8 @@ def markdown_live(s):
 def markdown_page(s):
     yield page(
         "Markdown",
-        "Markdown text: headings, lists, code, quotes and links. What is not Markdown becomes escaped text.",
+        "Markdown text: headings, lists, code, quotes and links. What is not Markdown becomes escaped text. "
+        "Ctrl+F finds text in the rendered blocks and highlights the matches.",
         demo(markdown_live, "Default", "Edit on the left; the preview follows every keystroke.", width=48),
         demo(markdown_basic, "Plain text", width=34),
         demo(markdown_code, "With code and a quote", width=34),

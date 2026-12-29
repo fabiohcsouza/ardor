@@ -331,7 +331,10 @@ function formComboboxController(wrap, input, popup, chips, p) {
     input.removeAttribute("aria-activedescendant");
     st.active = -1;
     restoreInput();
-    if (refocus) input.focus();
+    if (refocus) {
+      input.focus();
+      input.select();
+    }
   };
   const open = () => {
     if (input.disabled || st.open) return;
@@ -342,6 +345,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     st.active = Math.max(0, formFindOption(st.options, st.value));
     refresh();
     formFlip(popup);
+    input.select(); // a mouse click leaves the caret in the label; the next key starts a new search
   };
   const choose = (i) => {
     const opt = st.visible[i];

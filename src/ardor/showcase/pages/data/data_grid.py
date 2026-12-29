@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import DataGrid, GridColumn, Text
+from ardor import DataGrid, GridColumn, GridRule, Text
 
 from ...components import demo, page
 from ...registry import docs
@@ -40,6 +40,47 @@ def grid_basic(s):
     yield Text(f"{len(s.grid.rows)} task(s) · columns: {s.grid.order or 'original order'}", muted=True, size="sm")
 
 
+RULE_COLUMNS = (
+    GridColumn("title", "Title", width=200),
+    GridColumn(
+        "status",
+        "Status",
+        "select",
+        STATUS,
+        width=140,
+        rules=(
+            GridRule("status", "eq", "Done", tone="success"),
+            GridRule("status", "eq", "Review", tone="warning"),
+        ),
+    ),
+    GridColumn(
+        "estimate",
+        "Estimate (h)",
+        "number",
+        width=130,
+        rules=(GridRule("estimate", "gt", 8, tone="warning"),),
+    ),
+    GridColumn("done", "Done", "checkbox", width=80),
+)
+RULE_ROWS = (
+    GridRule("status", "eq", "Done", tone="secondary"),
+    GridRule("done", "eq", True, tone="success"),
+)
+
+
+def grid_rules_move(s):
+    yield DataGrid(
+        s.grid.rows,
+        RULE_COLUMNS,
+        row_rules=RULE_ROWS,
+        on_edit=GridState.edit,
+        on_row_move=GridState.move,
+        label="Tasks with rules",
+        key="rules-grid",
+    )
+    yield Text(s.grid.last, muted=True, size="sm")
+
+
 def grid_readonly(s):
     cols = (
         GridColumn("title", "Title"),
@@ -66,11 +107,23 @@ def data_grid(s):
             "width; left arrow goes to the checkbox and Space checks. A value Python rejects "
             "reverts to the previous one.",
         ),
+        demo(
+            grid_rules_move,
+            "Rules and row move",
+            "`rules` on a column and `row_rules` on the grid are data: the first `GridRule` that matches paints a "
+            "cell or the row. Drag the grip beside a row, or press Alt+Up and Alt+Down, and `on_row_move` receives a "
+            "`GridRowMove`; `move.apply(rows)` returns the new order. Row moves are off while the grid is windowed.",
+        ),
         demo(grid_readonly, "Read-only", "Without `on_edit` nothing is edited; navigation and copy still work."),
         props={
             "rows": "Tuple of dicts or objects with an `id` (text or integer, unique).",
-            "columns": "List of `GridColumn(key, title, type, options, width, editable, required, format, align)`.",
+            "columns": "List of `GridColumn(key, title, type, options, width, editable, required, format, align, "
+            "max, rules)`. `type` includes `rating` and `progress` (with `max`); an option is its text or a "
+            "`(text, tone)` pair, with a tone from `Tone`; `rules` are `GridRule`s that paint the cell.",
+            "row_rules": "`GridRule`s that paint the whole row (the first match wins).",
             "on_edit": "Handler `(state, edit)`: a validated and converted `GridEdit`; `edit.apply(rows)` writes it.",
+            "on_row_move": "Handler `(state, move)` with a `GridRowMove` when a row is dragged by its handle or moved "
+            "with Alt+Up/Down; `move.apply(rows)` writes it. Off when the rows are not all shown.",
             "on_add": 'Handler `(state)` for the "+ New" row.',
             "on_delete": "Handler `(state, ids)` for the checked rows (Delete or the row menu).",
             "on_open": "Handler `(state, id)` for a row opened from the row menu or with Alt+Enter.",

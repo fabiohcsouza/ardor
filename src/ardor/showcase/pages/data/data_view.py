@@ -33,6 +33,7 @@ def data_view_tasks(s):
         view=DatabaseState.view,
         query=DatabaseState.query,
         on_change=DatabaseState.change,
+        on_row_move=DatabaseState.move_row,
         on_open=DatabaseState.open,
         on_add=DatabaseState.add_task,
         on_delete=DatabaseState.delete_tasks,
@@ -143,8 +144,10 @@ def data_view(s):
             data_view_tasks,
             "Tasks in five views",
             "Switch the view, search, open Filter, Sort and Properties. The same rows reach every view. Edit a cell, "
-            "drag a card to another column or an event to another day: `on_change` gets a `RowChange` checked "
-            "against the field. Add a row with New (a board column or an empty calendar day fills its value in), "
+            "drag a card to another column or lane, or an event to another day: `on_change` gets a `RowChange` "
+            "checked against the field. In the table, drag a row's grip or press Alt+Up/Down: `on_row_move` gets a "
+            "`GridRowMove` (off while a search, filter or sort is active). Add a row with New (a board column or an "
+            "empty calendar day fills its value in), "
             "tick rows and press Delete (several ask first). Drag a column header edge to resize it (double click "
             "resets), drag a header to move it, hide a field in Properties: `on_views` keeps it. Click a card, a "
             "list row or an event (right click a table row) to open it in a `Sheet`.",
@@ -173,7 +176,8 @@ def data_view(s):
             data_view_form,
             "Form",
             "A `form` view asks for one row: a control for each field (text, number, money, date, checkbox, "
-            "select, multi-select; a relation is a searchable picker), with `required=True` fields marked `*`. "
+            "select, multi-select, rating, progress; a relation is a searchable picker), with `required=True` "
+            "fields marked `*`. "
             "Submit checks every field and shows what is wrong under it; when all fit, `on_add` gets the typed "
             "values and the form clears. Computed and read-only fields are left out; `ViewSpec(fields=...)` picks "
             "and orders the rest. It needs `on_add`.",
@@ -224,14 +228,16 @@ def data_view(s):
         props={
             "rows": "Dicts or objects with a unique `row_key` field.",
             "fields": "List of `DataField(name, label, type, ...)`: text, number, money, date, checkbox, select, "
-            "multiselect, relation, rollup and formula. `money` shows as `R$ 1.234,50` in every view; a rollup or "
+            "multiselect, rating, progress, relation, rollup and formula. An option is its text or a `(text, tone)` "
+            "pair; `rating` and `progress` take `max`. `money` shows as `R$ 1.234,50` in every view; a rollup or "
             "formula takes `format` (`number`, `money`, `percent`) for its result. A rollup `fn` is "
             "`count`, `sum`, `avg`, `min`, `max`, `list`, or `earliest` and `latest` for dates. A formula may use "
             "dates (`days(due, today())`) and lists (`join(tags)`).",
             "views": "List of `ViewSpec(kind, group_by, cover, date, fields, hidden, widths, order, start, end, "
-            "scale, chart, x, y, agg, series, bucket)`, one per kind: table, board, list, gallery, calendar, "
-            "timeline (`start`, `end`, `scale`), form (`fields`) and chart (`chart`, `x`, `y`, `agg`, `series`, "
-            "`bucket`). `hidden`, `widths` and `order` are the columns the user changed.",
+            "scale, chart, x, y, agg, series, bucket, swimlane_by)`, one per kind: table, board (with an optional "
+            "second group, `swimlane_by`), list, gallery, calendar, timeline (`start`, `end`, `scale`), form "
+            "(`fields`) and chart (`chart`, `x`, `y`, `agg`, `series`, `bucket`). `hidden`, `widths` and `order` are "
+            "the columns the user changed.",
             "view": "The kind shown now: a state field, or a text with `on_view(state, kind)`.",
             "query": "A `DataQuery` (search, filters, sort, group): a state field, or a value with "
             "`on_query(state, query)`. Without a way to write it the toolbar is left out.",
@@ -239,6 +245,8 @@ def data_view(s):
             "title": "The field cards and rows use as their name (default: the first text field).",
             "on_change": "Handler `(state, change)`: a `RowChange` already validated for its field; "
             "`change.apply(rows)` writes it.",
+            "on_row_move": "Handler `(state, move)` with a `GridRowMove` when a table row is dragged by its handle or "
+            "moved with Alt+Up/Down; off while a search, filter or sort is active.",
             "on_open": "Handler `(state, key)` for a card, a list row, a calendar event or the table row menu.",
             "on_create": "Handler `(state, day)` for a click on an empty calendar day (wins over `on_add` there).",
             "on_add": "Handler `(state, defaults)` for New (the table, the list, the gallery), a board column's New "
@@ -258,6 +266,7 @@ def data_view(s):
             "DataQuery",
             "DataFilter",
             "FilterGroup",
+            "GridRowMove",
             "RowChange",
             "aggregate_records",
             "Aggregation",

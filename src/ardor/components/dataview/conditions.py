@@ -72,8 +72,9 @@ type Test = Callable[[Any], bool]
 
 
 def filter_kind(field: DataField) -> str:
-    """How a field is filtered: its type, with the numbers (`money`, numeric rollups and formulas) as `number`."""
-    if field.type == "money":
+    """How a field is filtered: its type, with the numbers (`money`, rating, progress, numeric rollups and
+    formulas) as `number`."""
+    if field.type in ("money", "rating", "progress"):
         return "number"
     if field.type == "rollup":
         return "text" if field.fn == "list" else "number"
@@ -141,7 +142,7 @@ def _scalar_ok(value: Any, kind: str, field: DataField) -> bool:
         case "date":
             return day_of(value) == value
         case "select" | "multiselect":
-            return isinstance(value, str) and value in field.options
+            return isinstance(value, str) and value in field.option_texts
         case "relation":
             return _row_key_of(value, field)
         case _:

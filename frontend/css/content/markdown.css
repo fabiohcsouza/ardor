@@ -12,6 +12,10 @@
   .ui-markdown > :first-child {
     margin-top: 0;
   }
+  /* the find bar goes before the text: the first block keeps no top margin while it is open */
+  .ui-markdown > .ui-find-wrap + * {
+    margin-top: 0;
+  }
   .ui-markdown > :last-child {
     margin-bottom: 0;
   }

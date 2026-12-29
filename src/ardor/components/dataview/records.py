@@ -11,11 +11,11 @@ from datetime import date, datetime
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
-from ..grid import _field, _with
+from ..grid.moves import _field, _with
 from .fields import DATE_ROLLUPS, DataField, check_fields, keys_of, row_key
 from .formula import CYCLE, ERR, Err, evaluate, is_number, names_in
 
-_NUMBER_TYPES = ("number", "money", "rollup")
+_NUMBER_TYPES = ("number", "money", "rollup", "rating", "progress")
 MAX_CHAIN = 5  # tables read one through another by rollups of formulas, before the cells show `#CYCLE`
 _CHAIN: ContextVar[int] = ContextVar("dataview_chain", default=0)
 

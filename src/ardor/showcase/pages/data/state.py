@@ -13,6 +13,7 @@ from ardor import (
     EventMove,
     Field,
     GridEdit,
+    GridRowMove,
     RowChange,
     State,
     TableState,
@@ -149,6 +150,10 @@ class GridState(State):
         cells = edit.cells
         self.last = f"{len(cells)} cell(s): {edit.key} = {edit.value!r}"
 
+    def move(self, move: GridRowMove) -> None:
+        self.rows = move.apply(self.rows)
+        self.last = f"row {move.row} moved to position {move.index + 1}"
+
     def add(self) -> None:
         self.rows = (*self.rows, Task(self.next_id, ""))
         self.next_id += 1
@@ -212,6 +217,9 @@ class DatabaseState(State):
 
     def change(self, change: RowChange) -> None:
         self.tasks = change.apply(self.tasks)
+
+    def move_row(self, move: GridRowMove) -> None:
+        self.tasks = move.apply(self.tasks)
 
     def change_big(self, change: RowChange) -> None:
         self.big = change.apply(self.big)

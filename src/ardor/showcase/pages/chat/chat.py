@@ -106,7 +106,7 @@ def chat_page(s):
         "Chat",
         "The conversation: a scrollable area that follows the end when a message arrives or the last one grows. "
         "If you scroll up, it stops following and shows a button to jump back to the end; a message of yours "
-        "always goes to the end.",
+        "always goes to the end. Ctrl+F finds text in the messages and highlights the matches.",
         demo(
             chat_agent,
             "Agent",

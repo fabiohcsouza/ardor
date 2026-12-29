@@ -6,7 +6,6 @@ column type (`GridEdit`), and the handler writes the new rows with `edit.apply(r
 
 from __future__ import annotations
 
-import copy
 import dataclasses
 import math
 from collections.abc import Callable, Iterable, Sequence
@@ -15,19 +14,24 @@ from datetime import date, datetime
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from ..effects import copy as to_clipboard
-from ..effects import deliver, toast
-from ..icons import icon_svg
-from ..l10n import current, format_date, t
-from ..tree import Node, current_builder
+from ...effects import copy as to_clipboard
+from ...effects import deliver, toast
+from ...icons import icon_svg
+from ...l10n import current, format_date, t
+from ...tree import Node, current_builder
+from ..content import Tone
+from .moves import _clean_row_move, _field, _row_id, _with
+from .rules import TONE_NAMES, GridRule, _column_rules, _first_tone
 
 type Handler = Callable[..., Any]
-type GridType = Literal["text", "number", "checkbox", "select", "multi", "date", "url"]
+type GridType = Literal["text", "number", "checkbox", "select", "multi", "date", "url", "rating", "progress"]
 
 type GridFormat = Literal["money"]
 type GridAlign = Literal["left", "center", "right"]
+type GridOption = str | tuple[str, Tone]
 
-GRID_TYPES = ("text", "number", "checkbox", "select", "multi", "date", "url")
+GRID_TYPES = ("text", "number", "checkbox", "select", "multi", "date", "url", "rating", "progress")
+DEFAULT_MAX = {"rating": 5, "progress": 100}  # the top of a rating or progress with no `max=`
 MAX_EDITS = 2000  # cells in one `edit` event; the page cuts a paste and splits Delete into batches of this size
 MAX_TEXT = 10_000  # characters of a text or link cell
 MAX_WIDTH = 2000  # px of a column
@@ -37,26 +41,95 @@ WINDOW_ROWS = (
 )
 MAX_SLICE = 500  # rows of one slice the page may ask for
 MAX_RANGE = 10_000  # cells one copy, paste or clear over a windowed grid may reach; above it a toast says so
-EMPTY = {"text": "", "url": "", "checkbox": False, "multi": ()}  # what clearing a cell leaves, by column type
+EMPTY = {"text": "", "url": "", "checkbox": False, "multi": (), "rating": None, "progress": None}  # cleared cell
 
 
-def _check_options(key: str, kind: str, options: tuple[str, ...]) -> None:
-    if kind in ("select", "multi") and not options:
-        raise ValueError(f"column {key!r} ({kind}) needs options")
-    if len(set(options)) != len(options) or not all(isinstance(o, str) and o for o in options):
-        raise ValueError(f"options of column {key!r} must be unique non-empty texts")
+def _option(raw: Any, what: str) -> tuple[str, Tone | None]:
+    if isinstance(raw, str):
+        text, tone = raw, None
+    elif isinstance(raw, (tuple, list)) and len(raw) == 2:
+        text, tone = raw
+    else:
+        raise ValueError(f"options of {what} must be unique non-empty texts or (text, tone) pairs")
+    if not isinstance(text, str) or not text:
+        raise ValueError(f"options of {what} must be unique non-empty texts")
+    if tone is not None and (not isinstance(tone, str) or tone not in TONE_NAMES):
+        raise ValueError(f"tone of option {text!r} in {what} must be one of {', '.join(TONE_NAMES)}")
+    return text, tone
+
+
+def normalize_options(options: Iterable[Any], what: str) -> tuple[tuple[str, ...], tuple[tuple[str, Tone], ...]]:
+    """The option texts and their tones from `str` entries or `(text, tone)` pairs."""
+    texts: list[str] = []
+    tones: list[tuple[str, Tone]] = []
+    for raw in options:
+        text, tone = _option(raw, what)
+        if text in texts:
+            raise ValueError(f"options of {what} must be unique non-empty texts")
+        if tone is not None:
+            tones.append((text, tone))
+        texts.append(text)
+    return tuple(texts), tuple(tones)
+
+
+def option_specs(options: Iterable[str], tones: Iterable[tuple[str, Tone]]) -> tuple[GridOption, ...]:
+    """The option texts again as the entries `normalize_options` takes, keeping their tones."""
+    chosen = dict(tones)
+    return tuple((text, chosen[text]) if text in chosen else text for text in options)
+
+
+def kept_tones(options: Iterable[str], tones: Iterable[tuple[str, Tone]]) -> tuple[tuple[str, Tone], ...]:
+    """The stored option tones that still belong to `options` (after `replace` rebuilt from the normalized texts)."""
+    chosen = dict(tones)
+    return tuple((text, chosen[text]) for text in options if text in chosen)
+
+
+def normalize_kept_options(
+    options: Iterable[Any], stored: Iterable[tuple[str, Tone]], what: str
+) -> tuple[tuple[str, ...], tuple[tuple[str, Tone], ...]]:
+    """Options normalized; tones in `stored` survive the plain texts a `replace` passes back."""
+    texts, tones = normalize_options(options, what)
+    return texts, tones or kept_tones(texts, stored)
+
+
+def _rating_max(maximum: Any) -> bool:
+    return isinstance(maximum, int) and not isinstance(maximum, bool) and maximum > 0
+
+
+def _progress_max(maximum: Any) -> bool:
+    numeric = isinstance(maximum, (int, float)) and not isinstance(maximum, bool)
+    return numeric and math.isfinite(maximum) and maximum > 0
+
+
+def check_max(kind: str, maximum: Any, what: str) -> None:
+    """`max=` fits the column, field or property type."""
+    if maximum is None:
+        return
+    if kind == "rating" and not _rating_max(maximum):
+        raise ValueError(f"{what}: max of a rating is a positive whole number")
+    if kind == "progress" and not _progress_max(maximum):
+        raise ValueError(f"{what}: max of a progress is a positive number")
+    if kind not in DEFAULT_MAX:
+        raise ValueError(f"{what}: max is for rating and progress")
+
+
+def limit_of(kind: str, maximum: int | float | None) -> int | float | None:
+    return maximum if maximum is not None else DEFAULT_MAX.get(kind)
 
 
 @dataclass(frozen=True, slots=True)
 class GridColumn:
     """`DataGrid` column. `key` is the row field; `type` says how the cell is shown, edited and validated.
 
-    `select` holds one of the `options` (shown as a colored `Badge`) and `multi`, several (as tags);
+    `select` holds one of the `options` (shown as a colored `Badge`) and `multi`, several (as tags); each option is
+    its text or a `(text, tone)` pair, with a tone from `Tone` (`info`, `success`, `warning`, `destructive`, ...).
     `date` holds `datetime.date` (a `datetime` becomes its date); `number`, int or float; `url`, only `http`, `https`
-    and `mailto`.
+    and `mailto`; `rating`, an int from 0 to `max` (5 by default); `progress`, a number from 0 to `max` (100 by
+    default), shown as a percentage.
     `required` rejects the empty value; `editable=False` makes the column read-only; `width` is in px.
     `format="money"` (number columns) shows `$1,234.50` (the app's currency and separators); editing still takes the
     plain number. `align` moves the text of a cell (number columns are already on the right).
+    `rules` paints the cell's tone from `GridRule`s on this column's value (the first match wins).
 
     ```python
     def view(s):
@@ -72,18 +145,26 @@ class GridColumn:
     key: str
     title: str
     type: GridType = "text"
-    options: tuple[str, ...] = ()
+    options: tuple[GridOption, ...] = ()
     width: int | None = None
     editable: bool = True
     required: bool = False
     format: GridFormat | None = None
     align: GridAlign | None = None
+    max: int | float | None = None
+    rules: tuple[GridRule, ...] = ()
+    _tones: tuple[tuple[str, Tone], ...] = dataclasses.field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if self.type not in GRID_TYPES:
             raise ValueError(f"unknown type {self.type!r}; use {', '.join(GRID_TYPES)}")
-        object.__setattr__(self, "options", tuple(self.options))
-        _check_options(self.key, self.type, self.options)
+        texts, tones = normalize_kept_options(self.options, self._tones, f"column {self.key!r}")
+        if self.type in ("select", "multi") and not texts:
+            raise ValueError(f"column {self.key!r} ({self.type}) needs options")
+        object.__setattr__(self, "options", texts)
+        object.__setattr__(self, "_tones", tones)
+        object.__setattr__(self, "rules", _column_rules(self.key, self.rules))
+        check_max(self.type, self.max, f"column {self.key!r}")
         if self.width is not None and not 0 < self.width <= MAX_WIDTH:
             raise ValueError(f"width of column {self.key!r} outside 1..{MAX_WIDTH}")
         if self.format not in (None, "money") or (self.format and self.type != "number"):
@@ -91,10 +172,26 @@ class GridColumn:
         if self.align not in (None, "left", "center", "right"):
             raise ValueError(f"column {self.key!r}: align is left, center or right")
 
+    @property
+    def tones(self) -> dict[str, Tone]:
+        """The tone chosen for each option that has one."""
+        return dict(self._tones)
+
+    @property
+    def limit(self) -> int | float | None:
+        """The top of a rating or progress column (`max`, or 5 and 100)."""
+        return limit_of(self.type, self.max)
+
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"key": self.key, "title": self.title, "type": self.type, "editable": self.editable}
         if self.options:
             out["options"] = list(self.options)
+        if self._tones:
+            out["tones"] = dict(self._tones)
+        if self.type in ("rating", "progress"):
+            out["max"] = self.limit
+        if self.rules:
+            out["rules"] = [rule.to_json() for rule in self.rules]
         if self.width is not None:
             out["width"] = self.width
         if self.required:
@@ -118,6 +215,10 @@ class GridColumn:
             raise ValueError(f"column {self.key!r} (checkbox) wants bool")
         if self.type == "number":
             return self._clean_number(value)
+        if self.type == "rating":
+            return self._clean_rating(value)
+        if self.type == "progress":
+            return self._clean_progress(value)
         return value
 
     def _wire_multi(self, value: Any) -> list[str]:
@@ -193,27 +294,28 @@ class GridColumn:
             raise ValueError("invalid link: use http, https or mailto")
         return text
 
+    def _clean_rating(self, raw: Any) -> int | None:
+        if raw is None or raw == "":
+            return None
+        limit = self.limit or DEFAULT_MAX["rating"]
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            raise ValueError(f"column {self.key!r} (rating) wants a whole number")
+        if isinstance(raw, float):
+            if not math.isfinite(raw) or not raw.is_integer():
+                raise ValueError(f"column {self.key!r} (rating) wants a whole number")
+            raw = int(raw)
+        if not 0 <= raw <= limit:
+            raise ValueError(f"column {self.key!r} (rating) is between 0 and {limit}")
+        return raw
 
-def _row_id(row: Any) -> str | int:
-    value = row.get("id") if isinstance(row, dict) else getattr(row, "id", None)
-    if isinstance(value, bool) or not isinstance(value, (str, int)):
-        raise ValueError("every DataGrid row needs an `id` (text or integer)")
-    return value
-
-
-def _field(row: Any, key: str) -> Any:
-    return row.get(key) if isinstance(row, dict) else getattr(row, key, None)
-
-
-def _with(row: Any, key: str, value: Any) -> Any:
-    """The row with one field replaced, without touching the original (dict, dataclass or any object)."""
-    if isinstance(row, dict):
-        return {**row, key: value}
-    if dataclasses.is_dataclass(row) and not isinstance(row, type):
-        return dataclasses.replace(row, **{key: value})
-    clone = copy.copy(row)
-    setattr(clone, key, value)
-    return clone
+    def _clean_progress(self, raw: Any) -> int | float | None:
+        value = self._clean_number(raw)
+        if value is None:
+            return None
+        limit = self.limit or DEFAULT_MAX["progress"]
+        if not 0 <= value <= limit:
+            raise ValueError(f"column {self.key!r} (progress) is between 0 and {limit}")
+        return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,7 +381,7 @@ def _clip_text(col: GridColumn, value: Any) -> str:
     match col.type:
         case _ if value is None:
             text = ""
-        case "number":
+        case "number" | "progress":
             text = str(value).replace(".", current().locale.decimal)
         case "checkbox":
             text = "true" if value else "false"
@@ -414,14 +516,45 @@ def _clean_layout(data: Any, cols: dict[str, GridColumn]) -> tuple[tuple[str, in
     return tuple(out)
 
 
+def _wire_row(
+    row: Any, row_id: str | int, cols: dict[str, GridColumn], row_rules: tuple[GridRule, ...]
+) -> dict[str, Any]:
+    """A row as props: the values and the tones its rules pick."""
+    values = {key: col.wire(_field(row, key)) for key, col in cols.items()}
+    out: dict[str, Any] = {"id": row_id, "v": values}
+    tone = _first_tone(row_rules, values)
+    if tone is not None:
+        out["tone"] = tone
+    tones = {
+        key: found for key, col in cols.items() if col.rules and (found := _first_tone(col.rules, values)) is not None
+    }
+    if tones:
+        out["tones"] = tones
+    return out
+
+
 def _wire_rows(
-    items: tuple[Any, ...], ids: list[str | int], cols: dict[str, GridColumn], windowed: bool
+    items: tuple[Any, ...],
+    ids: list[str | int],
+    cols: dict[str, GridColumn],
+    windowed: bool,
+    row_rules: tuple[GridRule, ...] = (),
 ) -> dict[str, Any]:
     """The rows as props: every cell, or only the count when windowed."""
     if windowed:
         return {"windowed": True, "count": len(items), "version": current_builder().table_version(items)}
-    rows = [{"id": i, "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}} for i, r in zip(ids, items, strict=True)]
+    rows = [_wire_row(row, row_id, cols, row_rules) for row_id, row in zip(ids, items, strict=True)]
     return {"rows": rows}
+
+
+def _check_row_rules(row_rules: Iterable[GridRule], cols: dict[str, GridColumn]) -> tuple[GridRule, ...]:
+    rules = tuple(row_rules)
+    for rule in rules:
+        if not isinstance(rule, GridRule):
+            raise ValueError("row_rules must be GridRule instances")
+        if rule.column not in cols:
+            raise ValueError(f"row rule uses an unknown column {rule.column!r}")
+    return rules
 
 
 def _columns_by_key(columns: Sequence[GridColumn]) -> dict[str, GridColumn]:
@@ -436,6 +569,25 @@ def _rows_by_id(ids: list[str | int], items: tuple[Any, ...]) -> dict[str | int,
     if len(by_id) != len(items):
         raise ValueError("DataGrid row `id`s must be unique")
     return by_id
+
+
+def _grid_flags(
+    on_edit: Handler | None,
+    on_add: Handler | None,
+    on_delete: Handler | None,
+    on_open: Handler | None,
+    movable: bool,
+    rules: tuple[GridRule, ...],
+) -> dict[str, Any]:
+    return {
+        "editable": True if on_edit else None,
+        "addable": True if on_add else None,
+        "deletable": True if on_delete else None,
+        "openable": True if on_open else None,
+        "row_movable": True if movable else None,
+        "grip_icon": icon_svg("grip-vertical") if movable else None,
+        "row_rules": [rule.to_json() for rule in rules] if rules else None,
+    }
 
 
 def _grid_icons(cols: dict[str, GridColumn], on_add: Handler | None) -> dict[str, str | None]:
@@ -462,6 +614,11 @@ class DataGrid(Node):
     `on_add(state)` binds the "+ New" row; `on_delete(state, ids)` receives the ids of the ticked rows (Delete, or the
     row menu); `on_columns(state, order)` receives `((key, width), ...)` after dragging or resizing a column;
     `on_open(state, id)` receives the id of a row opened from the row menu (right click) or with Alt+Enter.
+    `row_rules` are `GridRule`s tested against the whole row: the first match gives the row its tone. A column's own
+    `rules` give the cell's tone; both are checked in Python, and the tones travel to the page as data.
+    `on_row_move(state, move)` turns on the row handle: dragging it reorders the rows, and Alt+Up/Down on a cell (or
+    the row's tick box) moves the row by one, with each step announced. `move` is a `GridRowMove` (`row`, `index`);
+    the handler writes the new order (`move.apply(rows)`). It is off in a windowed grid.
     Spreadsheet keyboard: arrows, Tab, Enter, F2, Esc, Delete, Space (checkbox), Shift+arrows (range), Ctrl+C and
     Ctrl+V (TSV, pasted as a single `GridEdit`). On the header (up arrow): Alt+←/→ moves the column and
     Alt+Shift+←/→ changes the width. `url` column: Ctrl+click (or Enter, if not editable) opens the link. An initial
@@ -489,6 +646,8 @@ class DataGrid(Node):
         on_delete: Handler | None = None,
         on_columns: Handler | None = None,
         on_open: Handler | None = None,
+        on_row_move: Handler | None = None,
+        row_rules: Iterable[GridRule] = (),
         label: str | None = None,
         window: bool | None = None,
         **props: Any,
@@ -498,15 +657,14 @@ class DataGrid(Node):
         ids = [_row_id(row) for row in items]
         by_id = _rows_by_id(ids, items)
         windowed = len(items) > WINDOW_ROWS if window is None else window
-        wire = _wire_rows(items, ids, cols, windowed)
+        rules = _check_row_rules(row_rules, cols)
+        movable = on_row_move is not None and not windowed
+        wire = _wire_rows(items, ids, cols, windowed, rules)
         super().__init__(
             *footer,
             columns=[c.to_json() for c in columns],
             **wire,
-            editable=True if on_edit else None,
-            addable=True if on_add else None,
-            deletable=True if on_delete else None,
-            openable=True if on_open else None,
+            **_grid_flags(on_edit, on_add, on_delete, on_open, movable, rules),
             **_grid_icons(cols, on_add),
             label=label,
             **props,
@@ -514,7 +672,8 @@ class DataGrid(Node):
         self.data = items if windowed else None  # what stays in Python for `slice_rows`
         self.ids = ids
         self.cols = cols
-        self._bind_events(items, by_id, windowed, on_edit, on_add, on_delete, on_columns, on_open)
+        self._row_rules = rules
+        self._bind_events(items, by_id, windowed, on_edit, on_add, on_delete, on_columns, on_open, on_row_move)
 
     def _bind_events(
         self,
@@ -526,6 +685,7 @@ class DataGrid(Node):
         on_delete: Handler | None,
         on_columns: Handler | None,
         on_open: Handler | None,
+        on_row_move: Handler | None,
     ) -> None:
         ids, cols = self.ids, self.cols
         self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols, MAX_RANGE if windowed else MAX_EDITS))
@@ -535,6 +695,11 @@ class DataGrid(Node):
         self.on("delete", on_delete, clean=lambda d: (_clean_window_ids if windowed else _clean_ids)(d, by_id))
         self.on("columns", on_columns, clean=lambda d: _clean_layout(d, cols))
         self.on("open", on_open, clean=lambda d: _clean_ids([d], by_id)[0])
+        self.on(
+            "row_move",
+            on_row_move if not windowed else None,
+            clean=lambda d: _clean_row_move(d, by_id, ids),
+        )
 
     def slice_rows(self, start: Any, end: Any) -> dict[str, Any]:
         """Rows `[start, end)` of a windowed grid as `{"id", "v"}`, at most `MAX_SLICE`; the page asks as it scrolls."""
@@ -543,8 +708,5 @@ class DataGrid(Node):
             return {"rows": [], "count": count}
         first = max(0, min(start, count))
         last = min(count, max(first, end), first + MAX_SLICE)
-        rows = [
-            {"id": self.ids[i], "v": {k: c.wire(_field(self.data[i], k)) for k, c in self.cols.items()}}
-            for i in range(first, last)
-        ]
+        rows = [_wire_row(self.data[i], self.ids[i], self.cols, self._row_rules) for i in range(first, last)]
         return {"rows": rows, "count": count}

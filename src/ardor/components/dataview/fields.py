@@ -9,13 +9,34 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-from ...l10n import format_date, format_number, t
+from ...l10n import format_date, format_number, format_percent, t
+from ..content import Tone
 from ..data import FORMATS
-from ..grid import GridColumn, GridType, _field
+from ..grid.grid import (
+    GridColumn,
+    GridOption,
+    GridType,
+    _field,
+    check_max,
+    limit_of,
+    normalize_kept_options,
+    option_specs,
+)
 from .formula import Err, is_number
 
 type FieldType = Literal[
-    "text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula"
+    "text",
+    "number",
+    "money",
+    "date",
+    "checkbox",
+    "select",
+    "multiselect",
+    "relation",
+    "rollup",
+    "formula",
+    "rating",
+    "progress",
 ]
 
 _GRID_KINDS: dict[str, GridType] = {
@@ -28,8 +49,23 @@ _GRID_KINDS: dict[str, GridType] = {
     "multiselect": "multi",
     "rollup": "text",
     "formula": "text",
+    "rating": "rating",
+    "progress": "progress",
 }
-FIELD_TYPES = ("text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula")
+FIELD_TYPES = (
+    "text",
+    "number",
+    "money",
+    "date",
+    "checkbox",
+    "select",
+    "multiselect",
+    "relation",
+    "rollup",
+    "formula",
+    "rating",
+    "progress",
+)
 COMPUTED = ("rollup", "formula")
 DATE_ROLLUPS = ("earliest", "latest")  # `min` and `max` of dates
 ROLLUPS = ("count", "sum", "avg", "min", "max", "list", *DATE_ROLLUPS)
@@ -48,7 +84,9 @@ class DataField:
     """A column of `DataView`: `name` is the row field (a Python name, so a formula can use it); `label` is its title.
 
     `type` is one of `text`, `number`, `money`, `date` (`datetime.date`), `checkbox`, `select` and `multiselect`
-    (from `options`), `relation`, `rollup` and `formula`. `editable=False` makes a stored field read-only; `hidden=True`
+    (from `options`; each is its text or a `(text, tone)` pair, with a tone from `Tone`), `rating` (int 0 to `max`,
+    5 by default), `progress` (number 0 to `max`, 100 by default), `relation`, `rollup` and `formula`.
+    `editable=False` makes a stored field read-only; `hidden=True`
     keeps it out of the table, the cards and the filters (a cover image address, say); `width` is in px (table).
 
     `relation`: `to` are the rows it points at, `to_key` their key field and `to_label` the field shown. The row
@@ -86,7 +124,7 @@ class DataField:
     name: str
     label: str | None = None
     type: FieldType = "text"
-    options: tuple[str, ...] = ()
+    options: tuple[GridOption, ...] = ()
     editable: bool = True
     hidden: bool = False
     required: bool = False
@@ -102,26 +140,41 @@ class DataField:
     formula: str | Callable[[Any], Any] | None = None
     format: Literal["number", "money", "percent"] | None = None
     to_fields: Sequence[DataField] | Callable[[], Sequence[DataField]] = ()
+    max: int | float | None = None
     _index: dict[Any, Any] = dataclasses.field(default_factory=dict, init=False, repr=False)
+    _tones: tuple[tuple[str, Tone], ...] = dataclasses.field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if not self.name.isidentifier():
             raise ValueError(f"field name {self.name!r} must be a Python name")
         if self.type not in FIELD_TYPES:
             raise ValueError(f"unknown type {self.type!r}; use {', '.join(FIELD_TYPES)}")
-        object.__setattr__(self, "options", tuple(self.options))
-        if self.type in ("select", "multiselect"):
-            self._check_options()
+        texts, tones = normalize_kept_options(self.options, self._tones, f"field {self.name!r}")
+        if self.type in ("select", "multiselect") and not texts:
+            raise ValueError(f"field {self.name!r} needs unique non-empty text options")
+        object.__setattr__(self, "options", texts)
+        object.__setattr__(self, "_tones", tones)
+        check_max(self.type, self.max, f"field {self.name!r}")
         if self.type == "relation":
             self._set_relation()
         if self.type == "rollup":
             self._check_rollup()
         self._check_computed()
 
-    def _check_options(self) -> None:
-        texts = all(isinstance(o, str) and o for o in self.options)
-        if not self.options or not texts or len(set(self.options)) != len(self.options):
-            raise ValueError(f"field {self.name!r} needs unique non-empty text options")
+    @property
+    def tones(self) -> dict[str, Tone]:
+        """The tone chosen for each option that has one."""
+        return dict(self._tones)
+
+    @property
+    def option_texts(self) -> tuple[str, ...]:
+        """The option texts (what `options` holds once normalized)."""
+        return tuple(o for o in self.options if isinstance(o, str))
+
+    @property
+    def limit(self) -> int | float | None:
+        """The top of a rating or progress field (`max`, or 5 and 100)."""
+        return limit_of(self.type, self.max)
 
     def _check_rollup(self) -> None:
         if bool(self.relation) == bool(self.reverse) or self.fn not in ROLLUPS:
@@ -172,7 +225,7 @@ class DataField:
         """The `(value, label)` a select or relation field can hold; empty for other types."""
         if self.type == "relation":
             return tuple((k, self._label_of(r, k)) for k, r in self._index.items())
-        return tuple((o, o) for o in self.options)
+        return tuple((o, o) for o in self.option_texts)
 
     def _labels_of(self, value: Any) -> tuple[str, ...]:
         """The labels of the rows a relation value points at; a key with no row shows as itself."""
@@ -185,21 +238,34 @@ class DataField:
         """The text of a value: what cards, rows and search use."""
         if value is None:
             return ""
-        match self.type:
-            case "date":
-                return value.isoformat() if isinstance(value, date) else str(value)
-            case "checkbox":
-                return t("common.yes") if value else t("common.no")
-            case "multiselect":
-                return ", ".join(map(str, value))
-            case "relation":
-                return ", ".join(self._labels_of(value))
-            case _ if isinstance(value, date):
-                return format_date(value)  # a date a rollup or a formula computed, in the locale's order
-            case _ if not is_number(value):
-                return str(value)
-            case _:
-                return self._show_number(value)
+        return self._show(value)
+
+    def _show(self, value: Any) -> str:
+        if self.type == "date":
+            return value.isoformat() if isinstance(value, date) else str(value)
+        if self.type == "checkbox":
+            return t("common.yes") if value else t("common.no")
+        if self.type in ("rating", "progress"):
+            return self._show_limit(value)
+        if self.type == "multiselect":
+            return ", ".join(map(str, value))
+        if self.type == "relation":
+            return ", ".join(self._labels_of(value))
+        return self._show_plain(value)
+
+    def _show_plain(self, value: Any) -> str:
+        if isinstance(value, date):
+            return format_date(value)  # a date a rollup or a formula computed, in the locale's order
+        if not is_number(value):
+            return str(value)
+        return self._show_number(value)
+
+    def _show_limit(self, value: Any) -> str:
+        if not is_number(value):
+            return str(value)
+        if self.type == "rating":
+            return f"{value}/{self.limit}"
+        return format_percent(value * 100 / (self.limit or 100))
 
     def _show_number(self, value: int | float) -> str:
         """A number in the field's format (`money` fields always in money)."""
@@ -229,6 +295,29 @@ class DataField:
         return raw
 
     _clean_money = _clean_number
+
+    def _clean_rating(self, raw: Any) -> int | None:
+        if raw is None:
+            return None
+        if isinstance(raw, bool):
+            raise ValueError("invalid rating")
+        limit = self.limit or 5
+        if isinstance(raw, float):
+            if not math.isfinite(raw) or not raw.is_integer():
+                raise ValueError("invalid rating")
+            raw = int(raw)
+        if not isinstance(raw, int) or not 0 <= raw <= limit:
+            raise ValueError("invalid rating")
+        return raw
+
+    def _clean_progress(self, raw: Any) -> int | float | None:
+        value = self._clean_number(raw)
+        if value is None:
+            return None
+        limit = self.limit or 100
+        if not 0 <= value <= limit:
+            raise ValueError(f"invalid progress: use 0 to {limit}")
+        return value
 
     def _clean_date(self, raw: Any) -> date | None:
         if raw is None:
@@ -279,7 +368,10 @@ class DataField:
 
     def grid_column(self, values: Iterable[Any] = ()) -> GridColumn:
         kind: GridType = ("multi" if self.many else "select") if self.type == "relation" else _GRID_KINDS[self.type]
-        options = tuple(label for _, label in self.choices())
+        if self.type in ("select", "multiselect"):
+            options = option_specs(self.option_texts, self._tones)
+        else:
+            options = tuple(label for _, label in self.choices())
         return GridColumn(
             self.name,
             self.title,
@@ -289,6 +381,7 @@ class DataField:
             editable=self.editable,
             format="money" if self.type == "money" else None,
             align="right" if self.numeric(values) else None,
+            max=self.max,
         )
 
     def grid_value(self, value: Any) -> Any:

@@ -310,8 +310,9 @@ class BlockEditor(Node):
     `> `, three backticks, `---`). The handle on the left drags the block; Alt+arrows also move it; Delete on the
     handle removes it. Esc then Tab leave the editor. Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, over text and
     blocks alike (200 steps); a document that changes from Python starts a new history. Selecting text shows a bar:
-    bold, italic, strike, code, colour and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True`
-    only displays.
+    bold, italic, strike, code, colour and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). Ctrl+F finds text
+    in the document: the matches are highlighted, Enter and Shift+Enter step through them, and Replace and Replace all
+    go through the same change path (Python and undo follow). `readonly=True` only displays, with find and no replace.
 
     A pasted web page or document becomes blocks: its headings, lists, tasks, quotes, code, tables and paragraphs, with
     the marks and the http, https and mailto links. Several lines of plain text make a paragraph each. Ctrl+Shift+V

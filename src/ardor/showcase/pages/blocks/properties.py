@@ -48,7 +48,8 @@ def properties_page(s):
         ),
         props={
             "fields": "`Property` items, or a `DataField` of the same types: text, number, date, checkbox, select, "
-            "multiselect (and `person` and `url`, which only a `Property` has). Names are unique.",
+            "multiselect, rating and progress (and `person` and `url`, which only a `Property` has). An option is "
+            "its text or a `(text, tone)` pair; `rating` and `progress` take `max`. Names are unique.",
             "values": "Maps a field name to its value. A date is a `datetime.date`, a multiselect a tuple.",
             "on_change": "Handler `(state, name, value)`; the value is checked against the type and options.",
             "on_add": 'Handler `(state)` for the "Add property" button; the button shows only with it.',

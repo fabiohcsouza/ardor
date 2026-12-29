@@ -259,7 +259,52 @@
     color: var(--success);
   }
   .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-sidebar-more, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
-  .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
+  .ui-sidebar.collapsed
+    .ui-sidebar-body
+    > :not(
+      .ui-nav-item,
+      .ui-nav-row,
+      .ui-sidebar-group,
+      .ui-sidebar-footer,
+      .ui-button.icon-only,
+      .ui-avatar,
+      .ui-avatar-group,
+      .ui-fragment
+    ),
+  .ui-sidebar.collapsed
+    .ui-sidebar-body
+    .ui-fragment
+    > :not(
+      .ui-nav-item,
+      .ui-nav-row,
+      .ui-sidebar-group,
+      .ui-sidebar-footer,
+      .ui-button.icon-only,
+      .ui-avatar,
+      .ui-avatar-group,
+      .ui-fragment
+    ),
+  .ui-sidebar.collapsed .ui-sidebar-group > :not(.ui-nav-item, .ui-nav-row, .ui-sidebar-rail, .ui-fragment),
+  .ui-sidebar.collapsed
+    .ui-sidebar-group
+    .ui-fragment
+    > :not(.ui-nav-item, .ui-nav-row, .ui-sidebar-rail, .ui-fragment),
+  .ui-sidebar.collapsed .ui-sidebar-group.has-rail > :not(.ui-sidebar-rail),
+  .ui-sidebar.collapsed
+    .ui-sidebar-footer
+    > :not(.ui-nav-item, .ui-nav-row, .ui-button.icon-only, .ui-avatar, .ui-avatar-group, .ui-fragment),
+  .ui-sidebar.collapsed
+    .ui-sidebar-footer
+    .ui-fragment
+    > :not(.ui-nav-item, .ui-nav-row, .ui-button.icon-only, .ui-avatar, .ui-avatar-group, .ui-fragment) {
+    display: none;
+  }
+  .ui-sidebar-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .ui-sidebar:not(.collapsed) .ui-sidebar-rail {
     display: none;
   }
   /* collapsed, like shadcn "icon" mode: centered 32px squares, with the name in a tooltip on the right */

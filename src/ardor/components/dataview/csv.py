@@ -135,11 +135,18 @@ def _checkbox(text: str) -> bool:
     return word in _TRUE
 
 
-_SCALARS = {"number": _number, "money": _number, "date": _day, "checkbox": _checkbox}  # one value per cell
+_SCALARS = {
+    "number": _number,
+    "money": _number,
+    "date": _day,
+    "checkbox": _checkbox,
+    "rating": _number,
+    "progress": _number,
+}  # one value per cell
 
 
 def _option(field: DataField, text: str) -> str:
-    return next((o for o in field.options if o.casefold() == text.casefold()), text)
+    return next((o for o in field.option_texts if o.casefold() == text.casefold()), text)
 
 
 def _relation(field: DataField, labels: list[str]) -> Any:

@@ -102,3 +102,11 @@ def test_tooltip_menu_width_and_hover_grip():
 
 def test_a_compact_page_lines_its_children_up():
     run("page-width")
+
+
+def test_a_mouse_click_on_a_combobox_selects_its_label_for_a_new_search():
+    run("combobox-click-selects-label")
+
+
+def test_a_collapsed_sidebar_hides_wide_group_content_and_shows_its_rail_icons():
+    run("sidebar-collapsed-children")
